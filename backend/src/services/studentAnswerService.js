@@ -1,0 +1,1180 @@
+import sequelize from "../config/database.js";
+import { Op } from "sequelize";
+
+import {
+    Exam,
+    ExamAttempt,
+    ExamQuestion,
+    StudentAnswer,
+    Question,
+    QuestionOption
+} from "../models/index.js";
+
+
+class StudentAnswerService {
+
+
+    // =====================================================
+    // VALIDAR TENTATIVA DO CLIENTE
+    // =====================================================
+
+    async validateAttempt(
+        attemptId,
+        clientId,
+        transaction = null
+    ) {
+
+        const attempt =
+            await ExamAttempt.findOne({
+
+                where: {
+                    id: attemptId,
+                    client_id: clientId
+                },
+
+                transaction
+
+            });
+
+
+        if (!attempt) {
+
+            throw new Error(
+                "Tentativa não encontrada."
+            );
+
+        }
+
+
+        if (
+            attempt.status !==
+            "in_progress"
+        ) {
+
+            throw new Error(
+                "Esta tentativa já não está ativa."
+            );
+
+        }
+
+
+        // =================================================
+        // VERIFICAR EXPIRAÇÃO
+        // =================================================
+
+        if (
+            attempt.expires_at &&
+            new Date() >
+            new Date(
+                attempt.expires_at
+            )
+        ) {
+
+            await attempt.update(
+                {
+                    status: "expired"
+                },
+                {
+                    transaction
+                }
+            );
+
+
+            throw new Error(
+                "O tempo do exame terminou."
+            );
+
+        }
+
+
+        return attempt;
+
+    }
+
+
+    // =====================================================
+    // RESPONDER QUESTÃO
+    // =====================================================
+
+    async answer(
+        attemptId,
+        clientId,
+        data
+    ) {
+
+        const transaction =
+            await sequelize.transaction();
+
+
+        try {
+
+            const attempt =
+                await this.validateAttempt(
+                    attemptId,
+                    clientId,
+                    transaction
+                );
+
+
+            const {
+                exam_question_id,
+                selected_option_id
+            } = data;
+
+
+            if (
+                !exam_question_id ||
+                !selected_option_id
+            ) {
+
+                throw new Error(
+                    "Questão e alternativa são obrigatórias."
+                );
+
+            }
+
+
+            // =================================================
+            // LOCALIZAR QUESTÃO DO EXAME
+            // =================================================
+
+            const examQuestion =
+                await ExamQuestion.findOne({
+
+                    where: {
+
+                        id:
+                            exam_question_id,
+
+                        exam_id:
+                            attempt.exam_id
+
+                    },
+
+                    include: [
+
+                        {
+                            model:
+                                Question,
+
+                            as:
+                                "question"
+                        }
+
+                    ],
+
+                    transaction
+
+                });
+
+
+            if (!examQuestion) {
+
+                throw new Error(
+                    "Questão não pertence a este exame."
+                );
+
+            }
+
+
+            // =================================================
+            // VALIDAR ALTERNATIVA
+            // =================================================
+
+            const option =
+                await QuestionOption.findOne({
+
+                    where: {
+
+                        id:
+                            selected_option_id,
+
+                        question_id:
+                            examQuestion.question_id
+
+                    },
+
+                    transaction
+
+                });
+
+
+            if (!option) {
+
+                throw new Error(
+                    "Alternativa inválida para esta questão."
+                );
+
+            }
+
+
+            // =================================================
+            // CORREÇÃO DA RESPOSTA
+            // =================================================
+
+            const isCorrect =
+                option.is_correct === true;
+
+
+            const marksAwarded =
+                isCorrect
+                    ? Number(examQuestion.marks)
+                    : 0;
+
+
+            // =================================================
+            // VERIFICAR SE JÁ RESPONDEU
+            // =================================================
+
+            let studentAnswer =
+                await StudentAnswer.findOne({
+
+                    where: {
+
+                        exam_attempt_id:
+                            attemptId,
+
+                        exam_question_id:
+                            exam_question_id
+
+                    },
+
+                    transaction
+
+                });
+
+
+            if (studentAnswer) {
+
+                await studentAnswer.update(
+                    {
+
+                        selected_option_id:
+                            selected_option_id,
+
+                        is_correct:
+                            isCorrect,
+
+                        marks_awarded:
+                            marksAwarded,
+
+                        answered_at:
+                            new Date()
+
+                    },
+                    {
+                        transaction
+                    }
+                );
+
+            } else {
+
+                studentAnswer =
+                    await StudentAnswer.create(
+                        {
+
+                            exam_attempt_id:
+                                attemptId,
+
+                            exam_question_id:
+                                exam_question_id,
+
+                            selected_option_id:
+                                selected_option_id,
+
+                            is_correct:
+                                isCorrect,
+
+                            marks_awarded:
+                                marksAwarded,
+
+                            answered_at:
+                                new Date()
+
+                        },
+                        {
+                            transaction
+                        }
+                    );
+
+            }
+
+
+            // =================================================
+            // CONTAR QUESTÕES RESPONDIDAS
+            // =================================================
+
+            const answeredQuestions =
+                await StudentAnswer.count({
+
+                    where: {
+
+                        exam_attempt_id:
+                            attemptId,
+
+                        selected_option_id: {
+                            [Op.ne]: null
+                        }
+
+                    },
+
+                    transaction
+
+                });
+
+
+            await attempt.update(
+                {
+
+                    answered_questions:
+                        answeredQuestions
+
+                },
+                {
+                    transaction
+                }
+            );
+
+
+            await transaction.commit();
+
+
+            return {
+
+                id:
+                    studentAnswer.id,
+
+                exam_question_id:
+                    studentAnswer.exam_question_id,
+
+                selected_option_id:
+                    studentAnswer.selected_option_id,
+
+                answered_at:
+                    studentAnswer.answered_at
+
+            };
+
+        } catch (error) {
+
+            await transaction.rollback();
+
+            throw error;
+
+        }
+
+    }
+
+
+    // =====================================================
+    // REMOVER RESPOSTA
+    // =====================================================
+
+    async removeAnswer(
+        attemptId,
+        clientId,
+        examQuestionId
+    ) {
+
+        const transaction =
+            await sequelize.transaction();
+
+
+        try {
+
+            const attempt =
+                await this.validateAttempt(
+                    attemptId,
+                    clientId,
+                    transaction
+                );
+
+
+            const answer =
+                await StudentAnswer.findOne({
+
+                    where: {
+
+                        exam_attempt_id:
+                            attemptId,
+
+                        exam_question_id:
+                            examQuestionId
+
+                    },
+
+                    transaction
+
+                });
+
+
+            if (!answer) {
+
+                throw new Error(
+                    "Resposta não encontrada."
+                );
+
+            }
+
+
+            await answer.destroy({
+                transaction
+            });
+
+
+            const answeredQuestions =
+                await StudentAnswer.count({
+
+                    where: {
+
+                        exam_attempt_id:
+                            attemptId,
+
+                        selected_option_id: {
+                            [Op.ne]: null
+                        }
+
+                    },
+
+                    transaction
+
+                });
+
+
+            await attempt.update(
+                {
+
+                    answered_questions:
+                        answeredQuestions
+
+                },
+                {
+                    transaction
+                }
+            );
+
+
+            await transaction.commit();
+
+
+            return true;
+
+        } catch (error) {
+
+            await transaction.rollback();
+
+            throw error;
+
+        }
+
+    }
+
+
+    // =====================================================
+    // OBTER RESPOSTAS DURANTE O EXAME
+    // =====================================================
+
+    async findByAttempt(
+        attemptId,
+        clientId
+    ) {
+
+        const attempt =
+            await ExamAttempt.findOne({
+
+                where: {
+
+                    id:
+                        attemptId,
+
+                    client_id:
+                        clientId
+
+                }
+
+            });
+
+
+        if (!attempt) {
+
+            throw new Error(
+                "Tentativa não encontrada."
+            );
+
+        }
+
+
+        if (
+            attempt.status !==
+            "in_progress"
+        ) {
+
+            throw new Error(
+                "Esta tentativa já foi encerrada."
+            );
+
+        }
+
+
+        return await StudentAnswer.findAll({
+
+            where: {
+
+                exam_attempt_id:
+                    attemptId
+
+            },
+
+            attributes: [
+
+                "id",
+                "exam_question_id",
+                "selected_option_id",
+                "answered_at"
+
+            ],
+
+            order: [
+                [
+                    "exam_question_id",
+                    "ASC"
+                ]
+            ]
+
+        });
+
+    }
+
+
+    // =====================================================
+    // SUBMETER EXAME
+    // =====================================================
+
+    async submit(
+        attemptId,
+        clientId
+    ) {
+
+        const transaction =
+            await sequelize.transaction();
+
+
+        try {
+
+            const attempt =
+                await ExamAttempt.findOne({
+
+                    where: {
+
+                        id:
+                            attemptId,
+
+                        client_id:
+                            clientId
+
+                    },
+
+                    transaction
+
+                });
+
+
+            if (!attempt) {
+
+                throw new Error(
+                    "Tentativa não encontrada."
+                );
+
+            }
+
+
+            if (
+                attempt.status ===
+                "submitted"
+            ) {
+
+                throw new Error(
+                    "Este exame já foi submetido."
+                );
+
+            }
+
+
+            if (
+                attempt.status ===
+                "cancelled"
+            ) {
+
+                throw new Error(
+                    "Esta tentativa foi cancelada."
+                );
+
+            }
+
+
+            // =================================================
+            // CARREGAR QUESTÕES
+            // =================================================
+
+            const examQuestions =
+                await ExamQuestion.findAll({
+
+                    where: {
+
+                        exam_id:
+                            attempt.exam_id
+
+                    },
+
+                    attributes: [
+
+                        "id",
+                        "marks"
+
+                    ],
+
+                    transaction
+
+                });
+
+
+            // =================================================
+            // CARREGAR RESPOSTAS
+            // =================================================
+
+            const answers =
+                await StudentAnswer.findAll({
+
+                    where: {
+
+                        exam_attempt_id:
+                            attemptId
+
+                    },
+
+                    include: [
+
+                        {
+
+                            model:
+                                ExamQuestion,
+
+                            as:
+                                "examQuestion",
+
+                            attributes: [
+
+                                "id",
+                                "marks"
+
+                            ],
+
+                            transaction
+
+                        },
+
+                        {
+
+                            model:
+                                QuestionOption,
+
+                            as:
+                                "selectedOption",
+
+                            attributes: [
+
+                                "id",
+                                "is_correct"
+
+                            ],
+
+                            transaction
+
+                        }
+
+                    ],
+
+                    transaction
+
+                });
+
+
+            // =================================================
+            // RECORRIGIR TODAS AS RESPOSTAS
+            // =================================================
+
+            let correctAnswers =
+                0;
+
+            let wrongAnswers =
+                0;
+
+            let score =
+                0;
+
+
+            for (
+                const answer of answers
+            ) {
+
+                const selectedOption =
+                    answer.selectedOption;
+
+
+                const examQuestion =
+                    answer.examQuestion;
+
+
+                const isCorrect =
+                    !!selectedOption &&
+                    selectedOption.is_correct === true;
+
+
+                const marksAwarded =
+                    isCorrect &&
+                    examQuestion
+                        ? Number(
+                            examQuestion.marks
+                        )
+                        : 0;
+
+
+                await answer.update(
+                    {
+
+                        is_correct:
+                            isCorrect,
+
+                        marks_awarded:
+                            marksAwarded
+
+                    },
+                    {
+                        transaction
+                    }
+                );
+
+
+                if (isCorrect) {
+
+                    correctAnswers++;
+
+                    score +=
+                        marksAwarded;
+
+                } else {
+
+                    wrongAnswers++;
+
+                }
+
+            }
+
+
+            // =================================================
+            // TOTAIS
+            // =================================================
+
+            const totalQuestions =
+                examQuestions.length;
+
+
+            const answeredQuestions =
+                answers.filter(
+                    answer =>
+                        answer.selected_option_id !==
+                        null
+                ).length;
+
+
+            const unansweredQuestions =
+                Math.max(
+                    totalQuestions -
+                    answeredQuestions,
+                    0
+                );
+
+
+            const totalMarks =
+                examQuestions.reduce(
+                    (
+                        total,
+                        question
+                    ) =>
+                        total +
+                        Number(
+                            question.marks
+                        ),
+                    0
+                );
+
+
+            const percentage =
+                totalMarks > 0
+                    ? (
+                        score /
+                        totalMarks
+                    ) * 100
+                    : 0;
+
+
+            // =================================================
+            // VERIFICAR SE O TEMPO TERMINOU
+            // =================================================
+
+            const expired =
+                attempt.expires_at &&
+                new Date() >
+                new Date(
+                    attempt.expires_at
+                );
+
+
+            // =================================================
+            // ATUALIZAR TENTATIVA
+            // =================================================
+
+            await attempt.update(
+                {
+
+                    status:
+                        expired
+                            ? "expired"
+                            : "submitted",
+
+                    submitted_at:
+                        new Date(),
+
+                    total_questions:
+                        totalQuestions,
+
+                    answered_questions:
+                        answeredQuestions,
+
+                    correct_answers:
+                        correctAnswers,
+
+                    wrong_answers:
+                        wrongAnswers,
+
+                    unanswered_questions:
+                        unansweredQuestions,
+
+                    score:
+                        score,
+
+                    total_marks:
+                        totalMarks,
+
+                    percentage:
+                        Number(
+                            percentage.toFixed(2)
+                        )
+
+                },
+                {
+                    transaction
+                }
+            );
+
+
+            await transaction.commit();
+
+
+            return await this.getResult(
+                attemptId,
+                clientId
+            );
+
+        } catch (error) {
+
+            await transaction.rollback();
+
+            throw error;
+
+        }
+
+    }
+
+
+    // =====================================================
+    // RESULTADO
+    // =====================================================
+
+    async getResult(
+        attemptId,
+        clientId
+    ) {
+
+        const attempt =
+            await ExamAttempt.findOne({
+
+                where: {
+
+                    id:
+                        attemptId,
+
+                    client_id:
+                        clientId
+
+                },
+
+                include: [
+
+                    {
+
+                        model:
+                            Exam,
+
+                        as:
+                            "exam",
+
+                        attributes: [
+
+                            "id",
+                            "title",
+                            "year",
+                            "exam_type"
+
+                        ]
+
+                    },
+
+                    {
+
+                        model:
+                            StudentAnswer,
+
+                        as:
+                            "answers",
+
+                        attributes: [
+
+                            "id",
+                            "exam_question_id",
+                            "selected_option_id",
+                            "is_correct",
+                            "marks_awarded",
+                            "answered_at"
+
+                        ],
+
+                        include: [
+
+                            {
+
+                                model:
+                                    ExamQuestion,
+
+                                as:
+                                    "examQuestion",
+
+                                attributes: [
+
+                                    "id",
+                                    "question_number",
+                                    "marks"
+
+                                ],
+
+                                include: [
+
+                                    {
+
+                                        model:
+                                            Question,
+
+                                        as:
+                                            "question",
+
+                                        attributes: [
+
+                                            "id",
+                                            "statement",
+                                            "type",
+                                            "explanation"
+
+                                        ],
+
+                                        include: [
+
+                                            {
+
+                                                model:
+                                                    QuestionOption,
+
+                                                as:
+                                                    "options",
+
+                                                attributes: [
+
+                                                    "id",
+                                                    "option_letter",
+                                                    "option_text",
+                                                    "is_correct"
+
+                                                ]
+
+                                            }
+
+                                        ]
+
+                                    }
+
+                                ]
+
+                            },
+
+                            {
+
+                                model:
+                                    QuestionOption,
+
+                                as:
+                                    "selectedOption",
+
+                                attributes: [
+
+                                    "id",
+                                    "option_letter",
+                                    "option_text"
+
+                                ]
+
+                            }
+
+                        ]
+
+                    }
+
+                ]
+
+            });
+
+
+        if (!attempt) {
+
+            throw new Error(
+                "Resultado não encontrado."
+            );
+
+        }        if (attempt.status === "in_progress") {
+
+            throw new Error(
+                "O exame ainda não foi submetido."
+            );
+
+        }
+
+
+        // =================================================
+        // LISTA COMPLETA DE QUESTÕES (com gabarito)
+        // Permite ao frontend mostrar TODAS as respostas,
+        // incluindo as questões que o estudante deixou
+        // por responder.
+        // =================================================
+
+        const allQuestions =
+            await ExamQuestion.findAll({
+
+                where: {
+                    exam_id: attempt.exam_id
+                },
+
+                attributes: [
+                    "id",
+                    "question_number",
+                    "marks"
+                ],
+
+                include: [
+                    {
+                        model: Question,
+                        as: "question",
+
+                        attributes: [
+                            "id",
+                            "statement",
+                            "type",
+                            "explanation",
+                            "image"
+                        ],
+
+                        include: [
+                            {
+                                model: QuestionOption,
+                                as: "options",
+
+                                attributes: [
+                                    "id",
+                                    "option_letter",
+                                    "option_text",
+                                    "is_correct"
+                                ]
+                            }
+                        ]
+                    }
+                ],
+
+                order: [
+                    ["question_number", "ASC"]
+                ]
+
+            });
+
+
+        const answerByQuestion = {};
+
+        for (const answer of attempt.answers) {
+            answerByQuestion[answer.exam_question_id] = answer;
+        }
+
+
+        const questions =
+            allQuestions.map(item => {
+
+                const answer =
+                    answerByQuestion[item.id] || null;
+
+                const status =
+                    !answer
+                        ? "unanswered"
+                        : answer.is_correct
+                            ? "correct"
+                            : "wrong";
+
+                return {
+                    id: item.id,
+                    question_number: item.question_number,
+                    marks: item.marks,
+                    statement: item.question?.statement || "",
+                    explanation: item.question?.explanation || null,
+                    image: item.question?.image || null,
+                    options:
+                        item.question?.options || [],
+                    selected_option_id:
+                        answer?.selected_option_id || null,
+                    status
+                };
+
+            });
+
+
+        const payload =
+            typeof attempt.toJSON === "function"
+                ? attempt.toJSON()
+                : { ...attempt };
+
+
+        payload.questions = questions;
+
+
+        return payload;
+
+    }
+
+}
+
+
+export default new StudentAnswerService();
+

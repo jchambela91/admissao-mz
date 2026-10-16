@@ -1,0 +1,429 @@
+
+> client-manager-backend@1.0.0 dev
+> nodemon src/server.js
+
+[33m[nodemon] 3.1.14[39m
+[33m[nodemon] to restart at any time, enter `rs`[39m
+[33m[nodemon] watching path(s): *.*[39m
+[33m[nodemon] watching extensions: js,mjs,cjs,json[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ suppress logs { quiet: true }
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+TokenExpiredError: jwt expired
+    at D:\Projectos\client-manager\backend\node_modules\jsonwebtoken\verify.js:190:21
+    at getSecret (D:\Projectos\client-manager\backend\node_modules\jsonwebtoken\verify.js:97:14)
+    at module.exports [as verify] (D:\Projectos\client-manager\backend\node_modules\jsonwebtoken\verify.js:101:10)
+    at clientAuthMiddleware (file:///D:/Projectos/client-manager/backend/src/middleware/clientAuthMiddleware.js:36:29)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at next (D:\Projectos\client-manager\backend\node_modules\router\lib\route.js:157:13)
+    at Route.dispatch (D:\Projectos\client-manager\backend\node_modules\router\lib\route.js:117:3)
+    at handle (D:\Projectos\client-manager\backend\node_modules\router\index.js:435:11)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at D:\Projectos\client-manager\backend\node_modules\router\index.js:295:15
+    at processParams (D:\Projectos\client-manager\backend\node_modules\router\index.js:582:12)
+    at next (D:\Projectos\client-manager\backend\node_modules\router\index.js:291:5)
+    at router.handle (D:\Projectos\client-manager\backend\node_modules\router\index.js:186:3)
+    at router (D:\Projectos\client-manager\backend\node_modules\router\index.js:60:12)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at trimPrefix (D:\Projectos\client-manager\backend\node_modules\router\index.js:342:13) {
+  expiredAt: 2026-10-10T14:02:07.000Z
+}
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+Error: Nome, morada, telefone, email e password são obrigatórios.
+    at ClientAuthService.register (file:///D:/Projectos/client-manager/backend/src/services/clientAuthService.js:11:19)
+    at register (file:///D:/Projectos/client-manager/backend/src/controllers/clientAuthControlle[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ override existing { override: true }
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+JsonWebTokenError: invalid token
+    at module.exports [as verify] (D:\Projectos\client-manager\backend\node_modules\jsonwebtoken\verify.js:82:17)
+    at clientAuthMiddleware (file:///D:/Projectos/client-manager/backend/src/middleware/clientAuthMiddleware.js:36:29)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at next (D:\Projectos\client-manager\backend\node_modules\router\lib\route.js:157:13)
+    at Route.dispatch (D:\Projectos\client-manager\backend\node_modules\router\lib\route.js:117:3)
+    at handle (D:\Projectos\client-manager\backend\node_modules\router\index.js:435:11)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at D:\Projectos\client-manager\backend\node_modules\router\index.js:295:15
+    at processParams (D:\Projectos\client-manager\backend\node_modules\router\index.js:582:12)
+    at next (D:\Projectos\client-manager\backend\node_modules\router\index.js:291:5)
+    at router.handle (D:\Projectos\client-manager\backend\node_modules\router\index.js:186:3)
+    at router (D:\Projectos\client-manager\backend\node_modules\router\index.js:60:12)
+    at Layer.handleRequest (D:\Projectos\client-manager\backend\node_modules\router\lib\layer.js:152:17)
+    at trimPrefix (D:\Projecto[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+◇ injected env (7) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ suppress logs { quiet: true }
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+◇ injected env (7) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 10, role_id: undefined }
+ROLE_ID: undefined
+ROLES PERMITIDOS: [ 1 ]
+=================================
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ suppress logs { quiet: true }
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ◈ encrypted .e◇ injected env (7) ◇ injected env (0) from .env // tip: ⌘ enable debug◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+✅ Banco [32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node src/server.js`[39m
+◇ injected env (7) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+✅ Banco conectado com sucesso.
+🚀 Servidor rodando na porta 3000
+[32m[nodemon] clean exit - waiting for changes before restart[39m
+tado com sucesso.
+🚀 Servidor rodando na porta 3000
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 10, role_id: undefined }
+ROLE_ID: undefined
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================
+=================================
+REQ.USER: { id: 1, role_id: 1 }
+ROLE_ID: 1
+ROLES PERMITIDOS: [ 1 ]
+=================================

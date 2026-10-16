@@ -1,0 +1,1323 @@
+<script setup>
+import { useRouter } from "vue-router";
+
+const router = useRouter();
+
+
+const goToRegister = () => {
+
+    router.push({
+        name: "ClientRegister"
+    });
+
+};
+
+
+const goToUniversities = () => {
+
+    router.push({
+        name: "Universities"
+    });
+
+};
+
+
+const goToAssistant = () => {
+
+    router.push({
+        name: "Assistant"
+    });
+
+};
+</script>
+
+
+<template>
+
+    <div class="home">
+
+
+        <!-- ================================================= -->
+        <!-- HERO -->
+        <!-- ================================================= -->
+
+        <section class="hero-section">
+
+            <div
+                id="homeCarousel"
+                class="carousel slide carousel-fade"
+                data-bs-ride="carousel"
+            >
+
+
+                <!-- INDICATORS -->
+
+                <div class="carousel-indicators">
+
+                    <button
+                        type="button"
+                        data-bs-target="#homeCarousel"
+                        data-bs-slide-to="0"
+                        class="active"
+                    ></button>
+
+                    <button
+                        type="button"
+                        data-bs-target="#homeCarousel"
+                        data-bs-slide-to="1"
+                    ></button>
+
+                    <button
+                        type="button"
+                        data-bs-target="#homeCarousel"
+                        data-bs-slide-to="2"
+                    ></button>
+
+                </div>
+
+
+                <!-- SLIDES -->
+
+                <div class="carousel-inner">
+
+
+                    <!-- SLIDE 1 -->
+
+                    <div class="carousel-item active">
+
+                        <img
+                            src="https://images.pexels.com/photos/29229896/pexels-photo-29229896.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            class="hero-image"
+                            alt="Estudantes universitários"
+                        >
+
+                        <div class="hero-overlay"></div>
+
+                        <div class="hero-content">
+
+                            <div class="container">
+
+                                <div class="hero-text">
+
+                                    <span class="hero-badge">
+                                        <i class="bi bi-stars me-1"></i>
+                                        O seu futuro começa aqui
+                                    </span>
+
+                                    <h1>
+                                        Prepare-se hoje
+                                        para conquistar
+                                        <span>o seu amanhã.</span>
+                                    </h1>
+
+                                    <p>
+                                        O ADMISSÃO MZ ajuda estudantes
+                                        a conhecer universidades, cursos,
+                                        disciplinas e preparar-se para
+                                        os exames de admissão.
+                                    </p>
+
+                                    <div class="hero-buttons">
+
+                                        <button
+                                            class="btn btn-primary btn-lg"
+                                            @click="goToRegister"
+                                        >
+                                            <i class="bi bi-person-plus me-2"></i>
+                                            Criar conta
+                                        </button>
+
+                                        <button
+                                            class="btn btn-light btn-lg"
+                                            @click="goToUniversities"
+                                        >
+                                            Explorar universidades
+                                            <i class="bi bi-arrow-right ms-2"></i>
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- SLIDE 2 -->
+
+                    <div class="carousel-item">
+
+                        <img
+                            src="https://images.pexels.com/photos/7683704/pexels-photo-7683704.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            class="hero-image"
+                            alt="Grupo de estudantes estudando"
+                        >
+
+                        <div class="hero-overlay"></div>
+
+                        <div class="hero-content">
+
+                            <div class="container">
+
+                                <div class="hero-text">
+
+                                    <span class="hero-badge">
+                                        <i class="bi bi-people-fill me-1"></i>
+                                        Aprender juntos
+                                    </span>
+
+                                    <h1>
+                                        Conhecimento,
+                                        preparação e
+                                        <span>confiança.</span>
+                                    </h1>
+
+                                    <p>
+                                        Encontre conteúdos, disciplinas,
+                                        tópicos e exames para tornar a sua
+                                        preparação mais organizada.
+                                    </p>
+
+                                    <div class="hero-buttons">
+
+                                        <button
+                                            class="btn btn-primary btn-lg"
+                                            @click="goToUniversities"
+                                        >
+                                            Ver universidades
+                                        </button>
+
+                                        <button
+                                            class="btn btn-light btn-lg"
+                                            @click="goToAssistant"
+                                        >
+                                            <i class="bi bi-robot me-2"></i>
+                                            Falar com assistente
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- SLIDE 3 -->
+
+                    <div class="carousel-item">
+
+                        <img
+                            src="https://images.pexels.com/photos/7972544/pexels-photo-7972544.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            class="hero-image"
+                            alt="Estudantes no campus universitário"
+                        >
+
+                        <div class="hero-overlay"></div>
+
+                        <div class="hero-content">
+
+                            <div class="container">
+
+                                <div class="hero-text">
+
+                                    <span class="hero-badge">
+                                        <i class="bi bi-mortarboard-fill me-1"></i>
+                                        Oportunidades académicas
+                                    </span>
+
+                                    <h1>
+                                        Descubra o curso
+                                        que pode transformar
+                                        <span>o seu futuro.</span>
+                                    </h1>
+
+                                    <p>
+                                        Explore universidades e conheça
+                                        as oportunidades disponíveis antes
+                                        de tomar a sua decisão.
+                                    </p>
+
+                                    <div class="hero-buttons">
+
+                                        <button
+                                            class="btn btn-primary btn-lg"
+                                            @click="goToUniversities"
+                                        >
+                                            Explorar agora
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- CONTROLS -->
+
+                <button
+                    class="carousel-control-prev"
+                    type="button"
+                    data-bs-target="#homeCarousel"
+                    data-bs-slide="prev"
+                >
+
+                    <span
+                        class="carousel-control-prev-icon"
+                    ></span>
+
+                </button>
+
+
+                <button
+                    class="carousel-control-next"
+                    type="button"
+                    data-bs-target="#homeCarousel"
+                    data-bs-slide="next"
+                >
+
+                    <span
+                        class="carousel-control-next-icon"
+                    ></span>
+
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================= -->
+        <!-- INTRO -->
+        <!-- ================================================= -->
+
+        <section class="intro-section">
+
+            <div class="container">
+
+                <div class="section-heading">
+
+                    <span>
+                        ADMISSÃO MZ
+                    </span>
+
+                    <h2>
+                        Uma plataforma criada para
+                        ajudar a preparar o seu futuro.
+                    </h2>
+
+                    <p>
+                        Centralizamos informação académica e ferramentas
+                        de preparação num único espaço digital.
+                    </p>
+
+                </div>
+
+
+                <!-- CARDS -->
+
+                <div class="row g-4">
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="feature-card">
+
+                            <div class="feature-icon blue">
+
+                                <i class="bi bi-building"></i>
+
+                            </div>
+
+                            <h4>
+                                Universidades
+                            </h4>
+
+                            <p>
+                                Conheça universidades e explore
+                                as oportunidades académicas disponíveis.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="feature-card">
+
+                            <div class="feature-icon purple">
+
+                                <i class="bi bi-book"></i>
+
+                            </div>
+
+                            <h4>
+                                Cursos
+                            </h4>
+
+                            <p>
+                                Descubra cursos e conheça as áreas
+                                de formação disponíveis.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="feature-card">
+
+                            <div class="feature-icon orange">
+
+                                <i class="bi bi-file-earmark-text"></i>
+
+                            </div>
+
+                            <h4>
+                                Exames
+                            </h4>
+
+                            <p>
+                                Prepare-se através de exames e
+                                questões organizadas por disciplina.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="feature-card">
+
+                            <div class="feature-icon green">
+
+                                <i class="bi bi-robot"></i>
+
+                            </div>
+
+                            <h4>
+                                Assistente Online
+                            </h4>
+
+                            <p>
+                                Obtenha ajuda para encontrar
+                                informação sobre a plataforma.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================= -->
+        <!-- SOBRE -->
+        <!-- ================================================= -->
+
+        <section class="about-section">
+
+            <div class="container">
+
+                <div class="row align-items-center g-5">
+
+
+                    <div class="col-lg-6">
+
+                        <div class="about-image-wrapper">
+
+                            <img
+                                src="https://images.pexels.com/photos/7972313/pexels-photo-7972313.jpeg?auto=compress&cs=tinysrgb&w=1400"
+                                alt="Estudantes"
+                            >
+
+                            <div class="experience-card">
+
+                                <strong>
+                                    ADMISSÃO MZ
+                                </strong>
+
+                                <span>
+                                    Educação e preparação
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-lg-6">
+
+                        <span class="section-label">
+                            SOBRE A PLATAFORMA
+                        </span>
+
+                        <h2>
+                            Informação académica
+                            mais próxima do estudante.
+                        </h2>
+
+                        <p>
+                            O ADMISSÃO MZ nasce com o objetivo de facilitar
+                            o acesso dos estudantes à informação necessária
+                            para conhecer e preparar o seu percurso académico.
+                        </p>
+
+                        <p>
+                            A plataforma reúne universidades, cursos,
+                            disciplinas, tópicos e exames num ambiente
+                            digital simples e acessível.
+                        </p>
+
+
+                        <div class="about-list">
+
+                            <div>
+
+                                <i class="bi bi-check-circle-fill"></i>
+
+                                Informação organizada
+
+                            </div>
+
+                            <div>
+
+                                <i class="bi bi-check-circle-fill"></i>
+
+                                Preparação para exames
+
+                            </div>
+
+                            <div>
+
+                                <i class="bi bi-check-circle-fill"></i>
+
+                                Acesso digital
+
+                            </div>
+
+                            <div>
+
+                                <i class="bi bi-check-circle-fill"></i>
+
+                                Assistente online
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================= -->
+        <!-- COMO FUNCIONA -->
+        <!-- ================================================= -->
+
+        <section class="steps-section">
+
+            <div class="container">
+
+                <div class="section-heading">
+
+                    <span>
+                        COMO FUNCIONA
+                    </span>
+
+                    <h2>
+                        Comece a sua preparação
+                        em poucos passos.
+                    </h2>
+
+                </div>
+
+
+                <div class="row g-4">
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="step-card">
+
+                            <div class="step-number">
+                                01
+                            </div>
+
+                            <i class="bi bi-person-plus"></i>
+
+                            <h4>
+                                Crie a sua conta
+                            </h4>
+
+                            <p>
+                                Registe-se gratuitamente na plataforma.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="step-card">
+
+                            <div class="step-number">
+                                02
+                            </div>
+
+                            <i class="bi bi-building"></i>
+
+                            <h4>
+                                Explore universidades
+                            </h4>
+
+                            <p>
+                                Conheça universidades e cursos.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="step-card">
+
+                            <div class="step-number">
+                                03
+                            </div>
+
+                            <i class="bi bi-journal-check"></i>
+
+                            <h4>
+                                Prepare-se
+                            </h4>
+
+                            <p>
+                                Estude disciplinas, tópicos e questões.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="col-md-6 col-lg-3">
+
+                        <div class="step-card">
+
+                            <div class="step-number">
+                                04
+                            </div>
+
+                            <i class="bi bi-trophy"></i>
+
+                            <h4>
+                                Acompanhe o progresso
+                            </h4>
+
+                            <p>
+                                Consulte os seus resultados e evolução.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================= -->
+        <!-- CTA -->
+        <!-- ================================================= -->
+
+        <section class="cta-section">
+
+            <div class="container">
+
+                <div class="cta-content">
+
+                    <div>
+
+                        <span>
+                            ESTÁ PRONTO?
+                        </span>
+
+                        <h2>
+                            Comece hoje a construir
+                            o seu próximo passo.
+                        </h2>
+
+                        <p>
+                            Crie a sua conta e explore
+                            o universo académico do ADMISSÃO MZ.
+                        </p>
+
+                    </div>
+
+                    <button
+                        class="btn btn-light btn-lg"
+                        @click="goToRegister"
+                    >
+
+                        Criar minha conta
+
+                        <i class="bi bi-arrow-right ms-2"></i>
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+</template>
+
+
+<style scoped>
+
+.home {
+
+    overflow: hidden;
+
+}
+
+
+/* ================================================= */
+/* HERO */
+/* ================================================= */
+
+.hero-section {
+
+    position: relative;
+
+}
+
+.hero-image {
+
+    width: 100%;
+
+    height: 680px;
+
+    object-fit: cover;
+
+}
+
+.hero-overlay {
+
+    position: absolute;
+
+    inset: 0;
+
+    background:
+        linear-gradient(
+            90deg,
+            rgba(7, 24, 48, 0.88),
+            rgba(7, 24, 48, 0.55),
+            rgba(7, 24, 48, 0.15)
+        );
+
+}
+
+.hero-content {
+
+    position: absolute;
+
+    inset: 0;
+
+    display: flex;
+
+    align-items: center;
+
+}
+
+.hero-text {
+
+    max-width: 720px;
+
+    color: white;
+
+}
+
+.hero-badge {
+
+    display: inline-block;
+
+    padding: 8px 15px;
+
+    border-radius: 30px;
+
+    background:
+        rgba(255,255,255,0.15);
+
+    border:
+        1px solid rgba(255,255,255,0.25);
+
+    backdrop-filter: blur(10px);
+
+    margin-bottom: 20px;
+
+    font-size: 14px;
+
+}
+
+.hero-text h1 {
+
+    font-size: clamp(42px, 5vw, 68px);
+
+    font-weight: 800;
+
+    line-height: 1.05;
+
+    margin-bottom: 25px;
+
+}
+
+.hero-text h1 span {
+
+    color: #69a7ff;
+
+}
+
+.hero-text p {
+
+    font-size: 18px;
+
+    line-height: 1.7;
+
+    max-width: 620px;
+
+    color: rgba(255,255,255,0.88);
+
+}
+
+.hero-buttons {
+
+    display: flex;
+
+    gap: 12px;
+
+    flex-wrap: wrap;
+
+    margin-top: 30px;
+
+}
+
+.hero-buttons .btn {
+
+    border-radius: 12px;
+
+    padding: 12px 22px;
+
+    font-weight: 600;
+
+}
+
+
+/* ================================================= */
+/* SECTIONS */
+/* ================================================= */
+
+.intro-section,
+.steps-section {
+
+    padding: 90px 0;
+
+}
+
+.section-heading {
+
+    text-align: center;
+
+    max-width: 750px;
+
+    margin:
+        0 auto 55px;
+
+}
+
+.section-heading span,
+.section-label {
+
+    color: #0d6efd;
+
+    font-size: 13px;
+
+    font-weight: 800;
+
+    letter-spacing: 1.5px;
+
+}
+
+.section-heading h2,
+.about-section h2 {
+
+    font-size: 40px;
+
+    font-weight: 800;
+
+    color: #101828;
+
+    margin:
+        10px 0 15px;
+
+}
+
+.section-heading p {
+
+    color: #667085;
+
+    font-size: 17px;
+
+}
+
+
+/* ================================================= */
+/* FEATURE CARDS */
+/* ================================================= */
+
+.feature-card {
+
+    height: 100%;
+
+    padding: 30px;
+
+    border-radius: 18px;
+
+    background: white;
+
+    border:
+        1px solid #eaecf0;
+
+    transition:
+        transform 0.25s,
+        box-shadow 0.25s;
+
+}
+
+.feature-card:hover {
+
+    transform: translateY(-8px);
+
+    box-shadow:
+        0 18px 45px rgba(16,24,40,0.1);
+
+}
+
+.feature-icon {
+
+    width: 58px;
+
+    height: 58px;
+
+    border-radius: 15px;
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    font-size: 25px;
+
+    margin-bottom: 20px;
+
+}
+
+.feature-icon.blue {
+
+    background: #e8f1ff;
+
+    color: #0d6efd;
+
+}
+
+.feature-icon.purple {
+
+    background: #f0eaff;
+
+    color: #6f42c1;
+
+}
+
+.feature-icon.orange {
+
+    background: #fff0df;
+
+    color: #fd7e14;
+
+}
+
+.feature-icon.green {
+
+    background: #e5f8ee;
+
+    color: #198754;
+
+}
+
+.feature-card h4 {
+
+    font-weight: 700;
+
+}
+
+.feature-card p {
+
+    color: #667085;
+
+    line-height: 1.7;
+
+    margin: 0;
+
+}
+
+
+/* ================================================= */
+/* ABOUT */
+/* ================================================= */
+
+.about-section {
+
+    padding: 100px 0;
+
+    background: #f8fafc;
+
+}
+
+.about-section h2 {
+
+    text-align: left;
+
+}
+
+.about-section p {
+
+    color: #667085;
+
+    line-height: 1.8;
+
+}
+
+.about-image-wrapper {
+
+    position: relative;
+
+}
+
+.about-image-wrapper img {
+
+    width: 100%;
+
+    height: 480px;
+
+    object-fit: cover;
+
+    border-radius: 25px;
+
+}
+
+.experience-card {
+
+    position: absolute;
+
+    bottom: 25px;
+
+    right: -20px;
+
+    background: white;
+
+    padding: 20px 25px;
+
+    border-radius: 15px;
+
+    box-shadow:
+        0 15px 40px rgba(0,0,0,0.12);
+
+    display: flex;
+
+    flex-direction: column;
+
+}
+
+.experience-card strong {
+
+    color: #0d6efd;
+
+}
+
+.experience-card span {
+
+    color: #667085;
+
+    font-size: 13px;
+
+}
+
+.about-list {
+
+    margin-top: 25px;
+
+    display: grid;
+
+    grid-template-columns: 1fr 1fr;
+
+    gap: 14px;
+
+}
+
+.about-list div {
+
+    color: #344054;
+
+    font-weight: 600;
+
+}
+
+.about-list i {
+
+    color: #198754;
+
+    margin-right: 8px;
+
+}
+
+
+/* ================================================= */
+/* STEPS */
+/* ================================================= */
+
+.step-card {
+
+    position: relative;
+
+    padding: 30px;
+
+    height: 100%;
+
+    border:
+        1px solid #eaecf0;
+
+    border-radius: 18px;
+
+    background: white;
+
+}
+
+.step-number {
+
+    position: absolute;
+
+    top: 20px;
+
+    right: 20px;
+
+    color: #d0d5dd;
+
+    font-weight: 800;
+
+}
+
+.step-card > i {
+
+    display: block;
+
+    font-size: 30px;
+
+    color: #0d6efd;
+
+    margin-bottom: 20px;
+
+}
+
+.step-card h4 {
+
+    font-weight: 700;
+
+}
+
+.step-card p {
+
+    color: #667085;
+
+    margin: 0;
+
+}
+
+
+/* ================================================= */
+/* CTA */
+/* ================================================= */
+
+.cta-section {
+
+    padding: 70px 0;
+
+    background:
+        linear-gradient(
+            135deg,
+            #0d6efd,
+            #084298
+        );
+
+}
+
+.cta-content {
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    gap: 30px;
+
+    color: white;
+
+}
+
+.cta-content span {
+
+    font-size: 13px;
+
+    font-weight: 800;
+
+    letter-spacing: 1.5px;
+
+    opacity: 0.8;
+
+}
+
+.cta-content h2 {
+
+    font-size: 38px;
+
+    font-weight: 800;
+
+    margin:
+        8px 0;
+
+}
+
+.cta-content p {
+
+    margin: 0;
+
+    opacity: 0.85;
+
+}
+
+
+/* ================================================= */
+/* MOBILE */
+/* ================================================= */
+
+@media (max-width: 767px) {
+
+    .hero-image {
+
+        height: 620px;
+
+    }
+
+    .hero-text h1 {
+
+        font-size: 42px;
+
+    }
+
+    .hero-text p {
+
+        font-size: 16px;
+
+    }
+
+    .hero-content {
+
+        padding:
+            30px 0;
+
+    }
+
+    .section-heading h2,
+    .about-section h2 {
+
+        font-size: 32px;
+
+    }
+
+    .about-image-wrapper img {
+
+        height: 350px;
+
+    }
+
+    .experience-card {
+
+        right: 15px;
+
+    }
+
+    .about-list {
+
+        grid-template-columns: 1fr;
+
+    }
+
+    .cta-content {
+
+        flex-direction: column;
+
+        align-items: flex-start;
+
+    }
+
+    .cta-content h2 {
+
+        font-size: 30px;
+
+    }
+
+}
+
+</style>
+
