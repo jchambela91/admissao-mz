@@ -18,9 +18,9 @@ app.use(express.urlencoded({extended: true}));
 //   - imagens de questões (raiz) — os alunos veem-no
 //     durante o exame, têm de ficar públicas;
 //   - fotos de perfil (raiz) — admin;
-//   - PDFs de exames e GABARITOS (subdir exams/) —
-//     NUNCA podem ser públicos (o gabarito seria uma
-//     fuga de respostas com filename adivinhável).
+//   - PDFs de exames e GABARITOS (subdirs exams/ e
+//     bulk/) — NUNCA podem ser públicos (o gabarito
+//     seria uma fuga de respostas com filename adivinhável).
 //
 // Os alunos acedem ao enunciado pela rota autenticada
 // GET /api/exams/:examId/document. Isto bloqueia o
@@ -38,7 +38,11 @@ const uploadsGuard = (req, res, next) => {
         normalized === "/exams" ||
         normalized.startsWith("/exams/");
 
-    if (!underExams) {
+    const underBulk =
+        normalized === "/bulk" ||
+        normalized.startsWith("/bulk/");
+
+    if (!underExams && !underBulk) {
         return next();
     }
 
@@ -77,7 +81,7 @@ const uploadsGuard = (req, res, next) => {
     }
 
     return res.status(403).json({
-        message: "Acesso negado a documentos de exames."
+        message: "Acesso negado a documentos de exames e brochuras."
     });
 };
 

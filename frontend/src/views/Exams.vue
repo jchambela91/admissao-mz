@@ -638,13 +638,13 @@ onMounted(() => {
 
     <div
         v-else
-        class="row g-4"
+        class="row g-3"
     >
 
         <div
             v-for="exam in filteredExams"
             :key="exam.id"
-            class="col-12 col-xl-6"
+            class="col-12 col-md-6 col-xl-4"
         >
 
             <div class="exam-card">
@@ -1281,9 +1281,9 @@ onMounted(() => {
     height: 100%;
     background: #fff;
     border: 1px solid #e7ecf2;
-    border-radius: 20px;
+    border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 7px 24px rgba(16, 24, 40, 0.045);
+    box-shadow: 0 4px 14px rgba(16, 24, 40, 0.045);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -1296,28 +1296,28 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 20px 0;
+    padding: 13px 14px 0;
 }
 
 .exam-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 15px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
     background: #eef5ff;
     color: #0d6efd;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.35rem;
+    font-size: 1rem;
 }
 
 .status-badge {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 7px 11px;
+    padding: 5px 9px;
     border-radius: 50px;
-    font-size: 0.74rem;
+    font-size: 0.68rem;
     font-weight: 700;
 }
 
@@ -1359,7 +1359,7 @@ onMounted(() => {
 }
 
 .exam-body {
-    padding: 18px 20px 20px;
+    padding: 12px 14px 14px;
 }
 
 .exam-type {
@@ -1367,46 +1367,50 @@ onMounted(() => {
     align-items: center;
     gap: 8px;
     color: #0d6efd;
-    font-size: 0.78rem;
+    font-size: 0.68rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
 .exam-body h3 {
-    margin: 6px 0 8px;
+    margin: 4px 0 6px;
     color: #182230;
-    font-size: 1.18rem;
+    font-size: 0.98rem;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .exam-description {
     color: #6c757d;
-    font-size: 0.88rem;
-    line-height: 1.55;
-    margin-bottom: 16px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    margin-bottom: 10px;
 }
 
 .exam-meta {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-top: 16px;
+    gap: 8px;
+    margin-top: 10px;
 }
 
 .meta-item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 7px;
     min-width: 0;
 }
 
 .meta-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    border-radius: 10px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: 8px;
     background: #f5f7fa;
     color: #495057;
     display: flex;
@@ -1417,13 +1421,13 @@ onMounted(() => {
 .meta-item small {
     display: block;
     color: #8a94a6;
-    font-size: 0.7rem;
+    font-size: 0.62rem;
 }
 
 .meta-item strong {
     display: block;
     color: #303b4a;
-    font-size: 0.82rem;
+    font-size: 0.72rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1434,8 +1438,8 @@ onMounted(() => {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 8px;
-    margin-top: 20px;
-    padding-top: 16px;
+    margin-top: 12px;
+    padding-top: 10px;
     border-top: 1px solid #edf0f3;
 }
 
@@ -1446,22 +1450,22 @@ onMounted(() => {
 .exam-stats span {
     display: block;
     color: #8993a2;
-    font-size: 0.7rem;
-    margin-bottom: 4px;
+    font-size: 0.62rem;
+    margin-bottom: 2px;
 }
 
 .exam-stats strong {
     color: #263343;
-    font-size: 0.95rem;
+    font-size: 0.82rem;
 }
 
 .exam-footer {
-    padding: 14px 20px;
+    padding: 10px 14px;
     border-top: 1px solid #edf0f3;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
 }
 
 /* =========================================

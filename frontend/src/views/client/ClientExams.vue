@@ -121,19 +121,12 @@ const loadSubjects = async () => {
 |--------------------------------------------------------------------------
 */
 const loadExams = async () => {
-    if (!selectedSubject.value) {
-        exams.value = [];
-        return;
-    }
-
     loadingExams.value = true;
     errorMessage.value = "";
     successMessage.value = "";
 
     try {
-        const response = await api.get(
-            `/exams/subject/${selectedSubject.value}`
-        );
+        const response = await api.get("/exams/published");
 
         exams.value =
             response.data.exams ||
@@ -159,7 +152,7 @@ const loadExams = async () => {
 |--------------------------------------------------------------------------
 */
 const changeSubject = async () => {
-    await loadExams();
+    // O filtro é local e opcional: a lista completa já está carregada.
 };
 
 /*
@@ -270,6 +263,13 @@ const publishedExams = computed(() => {
     });
 });
 
+const filteredExams = computed(() => {
+    if (!selectedSubject.value) return publishedExams.value;
+    return publishedExams.value.filter(
+        (exam) => String(exam.subject_id) === String(selectedSubject.value)
+    );
+});
+
 /*
 |--------------------------------------------------------------------------
 | Histórico de tentativas
@@ -355,8 +355,7 @@ const repeatAttempt = (attempt) => {
 |--------------------------------------------------------------------------
 */
 onMounted(async () => {
-    await loadSubjects();
-    await loadAttempts();
+    await Promise.all([loadSubjects(), loadAttempts(), loadExams()]);
 });
 </script>
 
@@ -375,8 +374,7 @@ onMounted(async () => {
                 </h1>
 
                 <p>
-                    Escolha uma disciplina para visualizar os exames
-                    disponíveis e iniciar a sua preparação.
+                    Consulte os exames disponíveis e inicie a sua preparação. O filtro por disciplina é opcional.
                 </p>
             </div>
 
@@ -419,6 +417,99 @@ onMounted(async () => {
             ></button>
         </div>
 
+        <!-- HISTÓRICO DE TENTATIVAS -->
+        <section class="mt-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-clock-history me-2"></i>
+                    As minhas tentativas
+                </h5>
+
+                <span class="badge text-bg-light border">
+                    {{ attempts.length }} tentativa(s)
+                </span>
+            </div>
+
+            <div
+                v-if="loadingAttempts"
+                class="text-center py-4"
+            >
+                <div class="spinner-border text-primary"></div>
+            </div>
+
+            <div
+                v-else-if="attempts.length === 0"
+                class="text-muted py-3"
+            >
+                Ainda não realizou nenhum exame.
+            </div>
+
+            <div v-else class="card border-0 shadow-sm">
+                <ul class="list-group list-group-flush">
+                    <li
+                        v-for="attempt in attempts"
+                        :key="attempt.id"
+                        class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3"
+                    >
+                        <div>
+                            <div class="fw-semibold">
+                                {{ attempt.exam?.title || "Exame" }}
+                                <span class="text-muted fw-normal">
+                                    ({{ attempt.exam?.year }})
+                                </span>
+                            </div>
+
+                            <div class="text-muted small">
+                                <i class="bi bi-calendar-event me-1"></i>
+                                {{ formatDateTime(attempt.started_at) }}
+
+                                <template v-if="attempt.status !== 'in_progress'">
+                                    · {{ attempt.correct_answers }}/{{ attempt.total_questions }} corretas
+                                    · {{ Number(attempt.percentage || 0) }}%
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <span
+                                class="badge"
+                                :class="attemptStatusClass(attempt.status)"
+                            >
+                                {{ attemptStatusLabel(attempt.status) }}
+                            </span>
+
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                @click="openAttempt(attempt)"
+                            >
+                                <template v-if="attempt.status === 'in_progress'">
+                                    <i class="bi bi-play-circle me-1"></i>
+                                    Continuar
+                                </template>
+
+                                <template v-else>
+                                    <i class="bi bi-clipboard-check me-1"></i>
+                                    Ver resultado
+                                </template>
+                            </button>
+
+                            <button
+                                v-if="attempt.status !== 'in_progress' && attempt.exam"
+                                type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                :disabled="startingExam"
+                                @click="repeatAttempt(attempt)"
+                            >
+                                <i class="bi bi-arrow-repeat me-1"></i>
+                                Repetir
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
         <!-- FILTRO -->
         <section class="filter-card">
 
@@ -429,7 +520,7 @@ onMounted(async () => {
             <div class="filter-content">
 
                 <label for="subject">
-                    Seleccione a disciplina
+                    Filtrar por disciplina <span class="text-muted">(opcional)</span>
                 </label>
 
                 <select
@@ -440,7 +531,7 @@ onMounted(async () => {
                     @change="changeSubject"
                 >
                     <option value="">
-                        Escolha uma disciplina...
+                        Todas as disciplinas
                     </option>
 
                     <option
@@ -471,28 +562,9 @@ onMounted(async () => {
             </p>
         </div>
 
-        <!-- NENHUMA DISCIPLINA -->
-        <div
-            v-else-if="!selectedSubject"
-            class="empty-state"
-        >
-            <div class="empty-icon">
-                <i class="bi bi-search"></i>
-            </div>
-
-            <h3>
-                Seleccione uma disciplina
-            </h3>
-
-            <p>
-                Escolha uma disciplina acima para visualizar
-                os exames disponíveis.
-            </p>
-        </div>
-
         <!-- NENHUM EXAME -->
         <div
-            v-else-if="publishedExams.length === 0"
+            v-else-if="filteredExams.length === 0"
             class="empty-state"
         >
             <div class="empty-icon">
@@ -504,8 +576,10 @@ onMounted(async () => {
             </h3>
 
             <p>
-                Ainda não existem exames publicados para
-                esta disciplina.
+                {{ selectedSubject
+                    ? 'Não há exames publicados para esta disciplina.'
+                    : 'Ainda não existem exames publicados.'
+                }}
             </p>
         </div>
 
@@ -527,7 +601,7 @@ onMounted(async () => {
                 </div>
 
                 <div class="exam-counter">
-                    {{ publishedExams.length }}
+                    {{ filteredExams.length }}
                     exame(s)
                 </div>
             </div>
@@ -535,7 +609,7 @@ onMounted(async () => {
             <div class="row g-4">
 
                 <div
-                    v-for="exam in publishedExams"
+                    v-for="exam in filteredExams"
                     :key="exam.id"
                     class="col-lg-6 col-xl-4"
                 >
@@ -682,99 +756,6 @@ onMounted(async () => {
 
             </div>
 
-        </section>
-
-        <!-- HISTÓRICO DE TENTATIVAS -->
-        <section class="mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="fw-bold mb-0">
-                    <i class="bi bi-clock-history me-2"></i>
-                    As minhas tentativas
-                </h5>
-
-                <span class="badge text-bg-light border">
-                    {{ attempts.length }} tentativa(s)
-                </span>
-            </div>
-
-            <div
-                v-if="loadingAttempts"
-                class="text-center py-4"
-            >
-                <div class="spinner-border text-primary"></div>
-            </div>
-
-            <div
-                v-else-if="attempts.length === 0"
-                class="text-muted py-3"
-            >
-                Ainda não realizou nenhum exame.
-            </div>
-
-            <div v-else class="card border-0 shadow-sm">
-                <ul class="list-group list-group-flush">
-                    <li
-                        v-for="attempt in attempts"
-                        :key="attempt.id"
-                        class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3"
-                    >
-                        <div>
-                            <div class="fw-semibold">
-                                {{ attempt.exam?.title || "Exame" }}
-                                <span class="text-muted fw-normal">
-                                    ({{ attempt.exam?.year }})
-                                </span>
-                            </div>
-
-                            <div class="text-muted small">
-                                <i class="bi bi-calendar-event me-1"></i>
-                                {{ formatDateTime(attempt.started_at) }}
-
-                                <template v-if="attempt.status !== 'in_progress'">
-                                    · {{ attempt.correct_answers }}/{{ attempt.total_questions }} corretas
-                                    · {{ Number(attempt.percentage || 0) }}%
-                                </template>
-                            </div>
-                        </div>
-
-                        <div class="d-flex align-items-center gap-2">
-                            <span
-                                class="badge"
-                                :class="attemptStatusClass(attempt.status)"
-                            >
-                                {{ attemptStatusLabel(attempt.status) }}
-                            </span>
-
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-primary"
-                                @click="openAttempt(attempt)"
-                            >
-                                <template v-if="attempt.status === 'in_progress'">
-                                    <i class="bi bi-play-circle me-1"></i>
-                                    Continuar
-                                </template>
-
-                                <template v-else>
-                                    <i class="bi bi-clipboard-check me-1"></i>
-                                    Ver resultado
-                                </template>
-                            </button>
-
-                            <button
-                                v-if="attempt.status !== 'in_progress' && attempt.exam"
-                                type="button"
-                                class="btn btn-sm btn-outline-secondary"
-                                :disabled="startingExam"
-                                @click="repeatAttempt(attempt)"
-                            >
-                                <i class="bi bi-arrow-repeat me-1"></i>
-                                Repetir
-                            </button>
-                        </div>
-                    </li>
-                </ul>
-            </div>
         </section>
 
         <!-- ============================================== -->

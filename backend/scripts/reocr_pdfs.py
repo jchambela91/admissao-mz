@@ -24,8 +24,15 @@ import subprocess
 
 import pymupdf
 
-TESS = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-TESSDATA = r"D:\Projectos\client-manager\backend\.tools\tessdata"
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TESS = os.environ.get(
+    "TESSERACT_PATH",
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+)
+TESSDATA = os.environ.get(
+    "TESSDATA_DIR",
+    os.path.join(BACKEND_DIR, ".tools", "tessdata")
+)
 
 # Uso: python scripts/reocr_pdfs.py [SRC_DIR] [DST_DIR]
 SRC_DIR = (
@@ -51,7 +58,7 @@ ONLY = (
 )
 
 DPI = int(os.environ.get("OCR_DPI", "200"))
-PSM = os.environ.get("OCR_PSM", "3")
+PSM = os.environ.get("OCR_PSM", "4")
 CONF_MIN = float(os.environ.get("OCR_CONF", "25"))
 
 

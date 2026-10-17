@@ -137,9 +137,14 @@ const pollBatch = async () => {
                     (item) => item.status === "failed"
                 ).length;
 
-                success.value = failed
-                    ? `Lote concluído com ${failed} falha(s).`
-                    : "Lote concluído com sucesso.";
+                if (batch.value.status === "failed") {
+                    error.value = batch.value.message ||
+                        `O lote falhou (${failed} ficheiro(s)).`;
+                } else {
+                    success.value = failed
+                        ? `Lote concluído com ${failed} falha(s).`
+                        : "Lote concluído com sucesso.";
+                }
             }
         } catch (err) {
             console.error("Erro ao consultar o lote:", err);
@@ -305,6 +310,7 @@ const statusLabel = (status) => {
         queued: "Na fila",
         processing: "A processar",
         done: "Concluído",
+        skipped: "Ignorado",
         failed: "Erro"
     };
     return labels[status] || status;
@@ -315,6 +321,7 @@ const statusClass = (status) => {
         queued: "text-bg-secondary",
         processing: "text-bg-info",
         done: "text-bg-success",
+        skipped: "text-bg-secondary",
         failed: "text-bg-danger"
     };
     return classes[status] || "text-bg-light";
@@ -583,6 +590,14 @@ onUnmounted(() => {
                                     </div>
 
                                     <div
+                                        v-else-if="item.message"
+                                        class="small text-muted mt-1"
+                                        style="max-width: 260px;"
+                                    >
+                                        {{ item.message }}
+                                    </div>
+
+                                    <div
                                         v-if="
                                             item.no_answer &&
                                             item.no_answer.length
@@ -609,8 +624,15 @@ onUnmounted(() => {
                                             v-else
                                             class="badge text-bg-secondary"
                                         >
-                                            Não publicado
+                                            Em revisão
                                         </span>
+
+                                        <div
+                                            v-if="item.publication_message && !item.published"
+                                            class="small text-warning mt-1"
+                                        >
+                                            {{ item.publication_message }}. Corrija as questões e use o botão Publicar.
+                                        </div>
 
                                         <span
                                             v-if="item.published"
@@ -667,7 +689,7 @@ onUnmounted(() => {
                     <div class="card-header bg-white py-3">
                         <h6 class="mb-0 fw-semibold">
                             <i class="bi bi-file-earmark-text me-2"></i>
-                            Enunciados (20–30 PDFs)
+                            Enunciados (até 40 PDFs)
                         </h6>
                     </div>
 

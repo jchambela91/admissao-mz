@@ -12,6 +12,31 @@ import bulkUpload
 
 const router = express.Router();
 
+const handleUpload = (maxFiles) => (req, res, next) => {
+    bulkUpload.array("files", maxFiles)(req, res, (error) => {
+        if (!error) {
+            return next();
+        }
+
+        const status =
+            error.code === "LIMIT_FILE_SIZE" ||
+            error.code === "LIMIT_FILE_COUNT"
+                ? 413
+                : 400;
+
+        const message = error.code === "LIMIT_FILE_SIZE"
+            ? "Cada PDF deve ter no máximo 50 MB."
+            : error.code === "LIMIT_FILE_COUNT"
+                ? `O limite deste envio é ${maxFiles} ficheiros.`
+                : error.message || "Não foi possível receber os PDFs.";
+
+        return res.status(status).json({
+            success: false,
+            message
+        });
+    });
+};
+
 router.use(authMiddleware, roleMiddleware(1));
 
 // 20-30 enunciados de uma vez: cria os exames pela
@@ -19,7 +44,7 @@ router.use(authMiddleware, roleMiddleware(1));
 // questões em fila.
 router.post(
     "/exams",
-    bulkUpload.array("files", 40),
+    handleUpload(40),
     BulkUploadController.uploadExams.bind(
         BulkUploadController
     )
@@ -30,7 +55,7 @@ router.post(
 // questões extraídas.
 router.post(
     "/brochures",
-    bulkUpload.array("files", 10),
+    handleUpload(10),
     BulkUploadController.uploadBrochures.bind(
         BulkUploadController
     )

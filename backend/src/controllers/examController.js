@@ -1,5 +1,6 @@
 import ExamService  from "../services/examService.js";
 import ExamDocumentService from "../services/examDocumentService.js";
+import { validateAndPublishExam } from "../services/bulkUploadService.js";
 
 
 class ExamController {
@@ -158,9 +159,45 @@ class ExamController {
 
     }
 
-}
+    }
 
-async publishedBySubject(req, res) {
+    async validateAndPublish(req, res) {
+        try {
+            const exam = await validateAndPublishExam(
+                req.params.id,
+                req.body?.answers || {}
+            );
+            return res.json({
+                success: true,
+                message: "Respostas validadas e exame publicado.",
+                exam
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
+    }
+
+    async published(req, res) {
+        try {
+            const exams = await ExamService.findAllPublished();
+            const shaped = await Promise.all(exams.map(async (exam) => {
+                const plain = exam.toJSON();
+                const hasDocument = await ExamDocumentService.hasExamDocument(plain.id);
+                return {
+                    ...plain,
+                    document_url: hasDocument ? `/api/exams/${plain.id}/document` : null
+                };
+            }));
+            return res.json({ success: true, exams: shaped });
+        } catch (error) {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+    }
+
+    async publishedBySubject(req, res) {
 
     try {        const exams =
             await ExamService.findPublishedBySubject(

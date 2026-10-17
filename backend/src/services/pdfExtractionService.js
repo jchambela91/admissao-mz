@@ -1,4 +1,6 @@
 import fs from "fs";
+import { Worker } from "node:worker_threads";
+import { fileURLToPath } from "node:url";
 // Import do módulo interno: o index.js do pdf-parse
 // executa código de demonstração ao ser importado.
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
@@ -68,6 +70,40 @@ class PdfExtractionService {
             "Não foi possível ler o PDF: " +
             (lastError?.message || "erro desconhecido")
         );
+    }
+
+    // PDF compilations longas podem bloquear o event loop por
+    // dezenas de segundos. Lê-as num worker para o painel
+    // continuar a responder aos pedidos de progresso.
+    async readPdfOffThread(filePath) {
+        const workerPath = fileURLToPath(
+            new URL("../workers/pdfReadWorker.js", import.meta.url)
+        );
+
+        return await new Promise((resolve, reject) => {
+            const worker = new Worker(workerPath, {
+                workerData: { filePath },
+                execArgv: []
+            });
+
+            worker.once("message", (result) => {
+                if (result?.error) {
+                    reject(new Error(result.error));
+                } else {
+                    resolve(result);
+                }
+            });
+
+            worker.once("error", reject);
+
+            worker.once("exit", (code) => {
+                if (code !== 0) {
+                    reject(new Error(
+                        `O worker de leitura do PDF terminou (${code}).`
+                    ));
+                }
+            });
+        });
     }
 
 
@@ -385,7 +421,13 @@ class PdfExtractionService {
                 // "12. C" -> começamos uma secção de
                 // gabarito (fica vazia; guardamos a
                 // secção do enunciado).
-                if (bareAnswer.test(statement)) {
+                // Linhas como "3 - C" fazem parte de tabelas de
+                // correspondência no enunciado (por exemplo, fases
+                // da mitose). Não são uma mudança para o gabarito.
+                const tablePairLine =
+                    /^\d{1,2}\s*[-–]\s*[A-E]$/i.test(line);
+
+                if (bareAnswer.test(statement) && !tablePairLine) {
                     current = null;
                     lastNumber = number;
                     startSection();

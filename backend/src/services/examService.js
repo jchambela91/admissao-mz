@@ -243,6 +243,30 @@ class ExamService {
         });
     }
 
+    async findAllPublished() {
+        return await Exam.findAll({
+            where: { status: "published" },
+            include: [
+                {
+                    model: University,
+                    as: "university",
+                    attributes: ["id", "name", "short_name"]
+                },
+                {
+                    model: Subject,
+                    as: "subject",
+                    attributes: ["id", "name"]
+                }
+            ],
+            attributes: [
+                "id", "university_id", "subject_id", "title", "year",
+                "exam_type", "duration_minutes", "total_marks",
+                "total_questions", "description", "status"
+            ],
+            order: [["year", "DESC"], ["id", "DESC"]]
+        });
+    }
+
 
     // =====================================================
     // UPDATE

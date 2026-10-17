@@ -1,5 +1,9 @@
 import fs from "fs";
-import path from "path";import {
+import path from "path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import {
     Exam,
     ExamDocument,
     ExamExtractionJob,
@@ -23,6 +27,62 @@ import {
     findDiscipline,
     findVariant
 } from "./brochureAnswerService.js";
+
+const execFileAsync = promisify(execFile);
+
+const getOcrPython = () => {
+    if (process.env.OCR_PYTHON) {
+        return process.env.OCR_PYTHON;
+    }
+
+    const localPython = path.resolve(
+        ".venv-ocr/Scripts/python.exe"
+    );
+
+    return fs.existsSync(localPython)
+        ? localPython
+        : "python";
+};
+
+const createSearchablePdf = async (file) => {
+    const scriptPath = fileURLToPath(
+        new URL("../../scripts/reocr_pdfs.py", import.meta.url)
+    );
+    const sourceDir = path.dirname(file.path);
+    const outputDir = path.join(sourceDir, "ocr");
+
+    await fs.promises.mkdir(outputDir, { recursive: true });
+
+    try {
+        await execFileAsync(
+            getOcrPython(),
+            [scriptPath, sourceDir, outputDir, file.filename],
+            {
+                timeout: 5 * 60 * 1000,
+                maxBuffer: 8 * 1024 * 1024,
+                env: {
+                    ...process.env,
+                    OCR_PSM: process.env.OCR_PSM || "4"
+                }
+            }
+        );
+    } catch (error) {
+        throw new Error(
+            `O PDF ${file.originalname} não contém texto e o OCR ` +
+            `falhou: ${error.message}`
+        );
+    }
+
+    const searchablePath = path.join(outputDir, file.filename);
+
+    if (!fs.existsSync(searchablePath)) {
+        throw new Error(
+            `O OCR não gerou um PDF pesquisável para ${file.originalname}.`
+        );
+    }
+
+    return searchablePath;
+};
 
 // =====================================================
 // UPLOAD EM MASSA DE EXAMES
@@ -204,9 +264,20 @@ const fromFileName = (originalName) => {
     const romanMatch =
         base.match(/\b(IV|III|II|I)\b/);
 
+    // Nos ficheiros UEM de 2021, o número da prova vem
+    // imediatamente antes do ano: "Biologia-3-2021".
+    // Esse número é a variante (III), não parte do ano.
+    const numberedVariantMatch = base.match(
+        /(?:^|\s)([1-4])\s+(?=(?:19|20)\d{2}$)/
+    );
+
     let variant = null;
 
-    if (letterMatch) {
+    if (numberedVariantMatch) {
+        variant = ["I", "II", "III", "IV"][
+            Number(numberedVariantMatch[1]) - 1
+        ];
+    } else if (letterMatch) {
         variant = {
             a: "I", b: "II", c: "III", d: "IV"
         }[letterMatch[1].toLowerCase()];
@@ -291,7 +362,62 @@ const buildTitle = (subjectName, variant, year) => {
 
 const processExamFile = async (file, item, subjectMap) => {
 
-    const cover = await readCover(file.path);
+    let sourceFile = file;
+    let cover = await readCover(sourceFile.path);
+    const fallback = fromFileName(file.originalname);
+
+    // Se a prova digitalizada já foi extraída, reutiliza-a
+    // antes de voltar a correr OCR sobre o mesmo ficheiro.
+    if ((cover.text || "").trim().length < 80 &&
+        fallback.discipline && fallback.year) {
+        const knownSubject = subjectMap.get(fallback.discipline);
+
+        if (knownSubject) {
+            const knownTitle = buildTitle(
+                knownSubject.name,
+                fallback.variant,
+                fallback.year
+            );
+            const knownExam = await Exam.findOne({
+                where: { title: knownTitle }
+            });
+
+            if (knownExam && knownExam.total_questions > 0) {
+                const existing = await ExtractedQuestion.count({
+                    where: { exam_id: knownExam.id }
+                });
+
+                if (existing > 0) {
+                    item.subject = fallback.discipline;
+                    item.year = fallback.year;
+                    item.variant = fallback.variant;
+                    item.exam_id = knownExam.id;
+                    item.exam_title = knownExam.title;
+                    item.questions = existing;
+                    item.approved = await ExamQuestion.count({
+                        where: { exam_id: knownExam.id }
+                    });
+                    item.published = knownExam.status === "published";
+                    item.status = "done";
+                    item.message =
+                        `já existia (${existing} questões)`;
+                    return;
+                }
+            }
+        }
+    }
+
+    // Enunciados digitalizados (como os quatro de 2017)
+    // precisam de uma camada OCR antes da extração.
+    if ((cover.text || "").trim().length < 80) {
+        const searchablePath = await createSearchablePdf(file);
+        sourceFile = {
+            ...file,
+            path: searchablePath,
+            filename: path.basename(searchablePath)
+        };
+        cover = await readCover(searchablePath);
+    }
 
     let discipline =
         cover.subjectText &&
@@ -302,11 +428,11 @@ const processExamFile = async (file, item, subjectMap) => {
 
     // Fallback: nome do ficheiro (PDFs digitalizados
     // sem camada de texto, ex. 2017).
-    const fallback = fromFileName(file.originalname);
-
     discipline = discipline ?? fallback.discipline;
     year = year ?? fallback.year;
-    variant = variant ?? fallback.variant;
+    // O sufixo numérico dos enunciados UEM 2021 distingue
+    // provas com capas que repetem/omitem a variante.
+    variant = fallback.variant ?? variant;
 
     item.subject = discipline;
     item.year = year;
@@ -366,7 +492,14 @@ const processExamFile = async (file, item, subjectMap) => {
             where: { exam_id: exam.id }
         });
 
-        if (existing > 0) {
+        const expectedQuestions =
+            cover.totalQuestions || exam.total_questions;
+        const extractionLooksIncomplete =
+            expectedQuestions > 0 &&
+            existing > 0 &&
+            existing < expectedQuestions * 0.35;
+
+        if (existing > 0 && !extractionLooksIncomplete) {
             item.questions = existing;
             item.status = "done";
             item.message =
@@ -381,29 +514,37 @@ const processExamFile = async (file, item, subjectMap) => {
 
             return;
         }
+
+        if (extractionLooksIncomplete) {
+            item.message =
+                `extração incompleta (${existing}/${expectedQuestions}); ` +
+                "a repetir a extração";
+        }
     }
 
     // ------------------------------------------
     // DOCUMENTO DE ENUNCIADO
     // ------------------------------------------
 
-    let document = await ExamDocument.findOne({
-        where: {
-            exam_id: exam.id,
-            document_type: "exam"
-        },
-        order: [["id", "DESC"]]
-    });
+    let document = sourceFile.path === file.path
+        ? await ExamDocument.findOne({
+            where: {
+                exam_id: exam.id,
+                document_type: "exam"
+            },
+            order: [["id", "DESC"]]
+        })
+        : null;
 
     if (!document) {
 
         document = await ExamDocument.create({
             exam_id: exam.id,
-            file_name: file.filename,
+            file_name: sourceFile.filename,
             original_name: file.originalname,
-            file_path: file.path,
+            file_path: sourceFile.path,
             file_type: file.mimetype || "application/pdf",
-            file_size: file.size,
+            file_size: fs.statSync(sourceFile.path).size,
             document_type: "exam",
             status: "uploaded"
         });
@@ -555,7 +696,11 @@ const findExamForSection = async (
         }
     }
 
-    return sameYear[0];
+    throw new Error(
+        `não foi possível associar a secção ${section.label} ` +
+        `a uma variante única entre ${sameYear.length} exames ` +
+        "do mesmo ano. Nenhuma resposta foi aplicada."
+    );
 };
 
 const processBrochureFile = async (file, subjectMap) => {
@@ -595,56 +740,61 @@ const processBrochureFile = async (file, subjectMap) => {
 
         results.push(item);
 
-        const exam = await findExamForSection(
-            section, subjectMap, cache
-        );
+        try {
+            const exam = await findExamForSection(
+                section, subjectMap, cache
+            );
 
-        if (!exam) {
-            item.status = "failed";
-            item.error =
-                `sem exame correspondente na BD ` +
-                `(${section.label})`;
-            continue;
-        }
+            if (!exam) {
+                item.status = "skipped";
+                item.message =
+                    `sem exame correspondente na base de dados ` +
+                    `(${section.label})`;
+                continue;
+            }
 
-        item.exam_id = exam.id;
-        item.exam_title = exam.title;
+            item.exam_id = exam.id;
+            item.exam_title = exam.title;
 
-        const questions =
-            await ExtractedQuestion.findAll({
-                where: { exam_id: exam.id },
-                include: [{
-                    model: ExtractedQuestionOption,
-                    as: "options"
-                }],
-                order: [["question_number", "ASC"]]
-            });
+            const questions =
+                await ExtractedQuestion.findAll({
+                    where: { exam_id: exam.id },
+                    include: [{
+                        model: ExtractedQuestionOption,
+                        as: "options"
+                    }],
+                    order: [["question_number", "ASC"]]
+                });
 
-        item.questions = questions.length;
+            item.questions = questions.length;
 
-        if (questions.length === 0) {
-            item.status = "failed";
-            item.error =
-                "o exame ainda não tem questões extraídas";
-            continue;
-        }
+            if (questions.length === 0) {
+                item.status = "failed";
+                item.error =
+                    "o exame ainda não tem questões extraídas";
+                continue;
+            }
 
-        const outcome = applySectionToQuestions(
-            lines, section, questions
-        );
+            const outcome = applySectionToQuestions(
+                lines, section, questions
+            );
 
-        for (const question of questions) {
-            for (const option of question.options) {
-                if (option.changed()) {
-                    await option.save();
+            for (const question of questions) {
+                for (const option of question.options) {
+                    if (option.changed()) {
+                        await option.save();
+                    }
                 }
             }
-        }
 
-        item.answers = Object.keys(outcome.answers).length;
-        item.applied = outcome.applied;
-        item.no_answer = outcome.noAnswer.slice(0, 20);
-        item.status = "done";
+            item.answers = Object.keys(outcome.answers).length;
+            item.applied = outcome.applied;
+            item.no_answer = outcome.noAnswer.slice(0, 20);
+            item.status = "done";
+        } catch (error) {
+            item.status = "failed";
+            item.error = error.message;
+        }
     }
 
     return results;
@@ -660,31 +810,45 @@ export const startExamBatch = (files) => {
 
     setImmediate(async () => {
 
-        const subjectMap = await loadSubjectMap();
+        try {
+            const subjectMap = await loadSubjectMap();
 
-        for (let i = 0; i < files.length; i++) {
+            for (let i = 0; i < files.length; i++) {
 
-            const item = batch.items[i];
-            item.status = "processing";
-            batch.message =
-                `A processar ${i + 1}/${files.length}: ` +
-                `${item.file_name}`;
+                const item = batch.items[i];
+                item.status = "processing";
+                batch.message =
+                    `A processar ${i + 1}/${files.length}: ` +
+                    `${item.file_name}`;
 
-            try {
-                await processExamFile(
-                    files[i], item, subjectMap
-                );
-            } catch (error) {
-                item.status = "failed";
-                item.error = error.message;
+                try {
+                    await processExamFile(
+                        files[i], item, subjectMap
+                    );
+                } catch (error) {
+                    item.status = "failed";
+                    item.error = error.message;
+                }
+
+                batch.done = i + 1;
             }
 
-            batch.done = i + 1;
+            batch.message = "Lote concluído.";
+        } catch (error) {
+            for (const item of batch.items) {
+                if (item.status === "queued") {
+                    item.status = "failed";
+                    item.error = error.message;
+                }
+            }
+            batch.done = batch.total;
+            batch.message = error.message;
+        } finally {
+            batch.status = batch.items.some(
+                (item) => item.status === "done"
+            ) ? "completed" : "failed";
+            batch.finishedAt = new Date();
         }
-
-        batch.status = "completed";
-        batch.finishedAt = new Date();
-        batch.message = "Lote concluído.";
     });
 
     return batch;
@@ -696,9 +860,10 @@ export const startBrochureBatch = (files) => {
 
     setImmediate(async () => {
 
-        const subjectMap = await loadSubjectMap();
+        try {
+          const subjectMap = await loadSubjectMap();
 
-        for (let i = 0; i < files.length; i++) {
+          for (let i = 0; i < files.length; i++) {
 
             batch.message =
                 `A analisar brochura ${i + 1}/${files.length}: ` +
@@ -752,11 +917,46 @@ export const startBrochureBatch = (files) => {
                 (item) => item.status !== "queued" &&
                     item.status !== "processing"
             ).length;
-        }
+          }
 
-        batch.status = "completed";
-        batch.finishedAt = new Date();
-        batch.message = "Brochuras processadas.";
+          const matchedExamIds = batch.items
+              .filter((item) => item.exam_id && item.status === "done")
+              .map((item) => item.exam_id);
+          const publication = await autoPublishReadyExams(matchedExamIds);
+          batch.auto_publication = publication;
+          for (const item of batch.items) {
+              if (!item.exam_id) continue;
+              const outcome = publication.details.find(
+                  (entry) => entry.exam_id === item.exam_id
+              );
+              if (outcome) {
+                  item.published = outcome.published;
+                  item.publication_message = outcome.message;
+                  if (outcome.published) {
+                      item.approved = await ExamQuestion.count({
+                          where: { exam_id: item.exam_id }
+                      });
+                  }
+              }
+          }
+          batch.message =
+              `Brochuras processadas. ${publication.published} exame(s) ` +
+              `publicado(s) automaticamente; ${publication.review} em revisão.`;
+        } catch (error) {
+            for (const item of batch.items) {
+                if (item.status === "queued" || item.status === "processing") {
+                    item.status = "failed";
+                    item.error = error.message;
+                }
+            }
+            batch.done = batch.total;
+            batch.message = error.message;
+        } finally {
+            batch.status = batch.items.some(
+                (item) => item.status === "done"
+            ) ? "completed" : "failed";
+            batch.finishedAt = new Date();
+        }
     });
 
     return batch;
@@ -883,6 +1083,166 @@ const autoApproveExam = async (exam) => {
     }
 
     return { approved, noAnswer };
+};
+
+// Auto-publicação exige conjunto completo, numeração 1..N e uma única
+// alternativa correta em cada questão.
+const getAutoPublishReadiness = async (exam) => {
+    const expected = Number(exam.total_questions);
+    if (!Number.isInteger(expected) || expected < 1) {
+        return { ready: false, reason: "total de questões inválido" };
+    }
+
+    const questions = await ExtractedQuestion.findAll({
+        where: { exam_id: exam.id },
+        include: [{ model: ExtractedQuestionOption, as: "options" }],
+        order: [["question_number", "ASC"]]
+    });
+
+    if (questions.length !== expected) {
+        return {
+            ready: false,
+            reason: `${questions.length}/${expected} questões extraídas`
+        };
+    }
+
+    for (let index = 0; index < expected; index++) {
+        const question = questions[index];
+        if (Number(question.question_number) !== index + 1) {
+            return {
+                ready: false,
+                reason: `numeração fora de ordem na questão ${index + 1}`
+            };
+        }
+        if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
+            return {
+                ready: false,
+                reason: `enunciado ou alternativas incompletos na questão ${index + 1}`
+            };
+        }
+        if (question.options.filter((option) => option.is_correct === true).length !== 1) {
+            return {
+                ready: false,
+                reason: `resposta por confirmar na questão ${index + 1}`
+            };
+        }
+    }
+
+    return { ready: true };
+};
+
+export const validateAndPublishExam = async (examId, answers = {}) => {
+    const exam = await Exam.findByPk(examId);
+    if (!exam) throw new Error("Exame não encontrado.");
+
+    const questions = await ExtractedQuestion.findAll({
+        where: { exam_id: exam.id },
+        include: [{ model: ExtractedQuestionOption, as: "options" }],
+        order: [["question_number", "ASC"]]
+    });
+    const expected = Number(exam.total_questions);
+
+    if (!Number.isInteger(expected) || expected < 1 || questions.length !== expected) {
+        throw new Error(
+            `O exame precisa de ${expected || "um número válido de"} questões; ` +
+            `foram encontradas ${questions.length}.`
+        );
+    }
+
+    // Validar tudo antes de alterar respostas para não deixar o exame
+    // parcialmente atualizado quando faltar uma resposta.
+    const assignments = [];
+    for (let index = 0; index < expected; index++) {
+        const question = questions[index];
+        if (Number(question.question_number) !== index + 1) {
+            throw new Error(`A questão ${index + 1} está fora de ordem ou em falta.`);
+        }
+        if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
+            throw new Error(`A questão ${index + 1} não tem enunciado ou alternativas suficientes.`);
+        }
+        const letter = String(answers[String(index + 1)] || "").trim().toUpperCase();
+        const correctOption = question.options.find(
+            (option) => String(option.option_letter).toUpperCase() === letter
+        );
+        if (!correctOption) {
+            throw new Error(`Indique uma resposta válida para a questão ${index + 1}.`);
+        }
+        if (
+            question.status === "approved" &&
+            !correctOption.is_correct
+        ) {
+            throw new Error(
+                `A questão ${index + 1} já foi aprovada; altere-a na gestão de questões.`
+            );
+        }
+        assignments.push({ question, correctOption });
+    }
+
+    for (const { question, correctOption } of assignments) {
+        if (question.status === "approved") continue;
+        for (const option of question.options) {
+            await option.update({ is_correct: option.id === correctOption.id });
+        }
+    }
+
+    const readiness = await getAutoPublishReadiness(exam);
+    if (!readiness.ready) throw new Error(readiness.reason);
+
+    await autoApproveExam(exam);
+    const approved = await ExamQuestion.count({ where: { exam_id: exam.id } });
+    if (approved !== expected) {
+        await exam.update({ status: "review" });
+        throw new Error(
+            `Foram aprovadas ${approved} de ${expected} questões. ` +
+            "Reveja as questões que ainda não foram aprovadas."
+        );
+    }
+
+    return await ExamService.publish(exam.id);
+};
+
+const autoPublishReadyExams = async (examIds) => {
+    const summary = { published: 0, review: 0, details: [] };
+    for (const examId of [...new Set(examIds.filter(Boolean))]) {
+        const exam = await Exam.findByPk(examId);
+        if (!exam || exam.status === "published") continue;
+
+        try {
+            const readiness = await getAutoPublishReadiness(exam);
+            if (!readiness.ready) {
+                await exam.update({ status: "review" });
+                summary.review++;
+                summary.details.push({ exam_id: exam.id, published: false, message: readiness.reason });
+                continue;
+            }
+
+            await autoApproveExam(exam);
+            const approved = await ExamQuestion.count({ where: { exam_id: exam.id } });
+            if (approved !== Number(exam.total_questions)) {
+                await exam.update({ status: "review" });
+                summary.review++;
+                summary.details.push({
+                    exam_id: exam.id,
+                    published: false,
+                    message: `${approved}/${exam.total_questions} questões aprovadas`
+                });
+                continue;
+            }
+
+            await ExamService.publish(exam.id);
+            summary.published++;
+            summary.details.push({
+                exam_id: exam.id,
+                published: true,
+                message: "Questões e respostas validadas; exame publicado."
+            });
+        } catch (error) {
+            await exam.update({ status: "review" });
+            summary.review++;
+            summary.details.push({ exam_id: exam.id, published: false, message: error.message });
+        }
+    }
+    return summary;
 };
 
 export const publishBatch = async (batchId) => {

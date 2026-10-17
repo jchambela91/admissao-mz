@@ -44,6 +44,12 @@ router.get("/:examId/documents",authMiddleware,roleMiddleware(1),ExamDocumentCon
 // =====================================================
 
 router.get(
+    "/published",
+    clientAuthMiddleware,
+    ExamController.published.bind(ExamController)
+);
+
+router.get(
     "/subject/:subjectId",
     clientAuthMiddleware,
     ExamController.publishedBySubject.bind(
@@ -59,6 +65,13 @@ router.post(
     ExamController.publish.bind(
         ExamController
     )
+);
+
+router.post(
+    "/:id/validate-publish",
+    authMiddleware,
+    roleMiddleware(1),
+    ExamController.validateAndPublish.bind(ExamController)
 );
 // =====================================================
 // EXAMS

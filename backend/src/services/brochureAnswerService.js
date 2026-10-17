@@ -251,8 +251,8 @@ export const detectSections = (lines, brochureSubject) => {
 
 export const readBrochure = async (filePath, originalName = null) => {
 
-    const { text } = 
-        await PdfExtractionService.readPdf(filePath);
+    const { text } =
+        await PdfExtractionService.readPdfOffThread(filePath);
 
     const lines = text
         .split("\n")

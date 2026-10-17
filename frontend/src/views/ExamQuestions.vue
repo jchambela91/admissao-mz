@@ -15,10 +15,13 @@ const examId = route.params.id;
 const exam = ref(null);
 const questions = ref([]);
 const examQuestions = ref([]);
+const answerQuestions = ref([]);
+const answerValues = ref({});
 
 const loading = ref(false);
 const loadingQuestions = ref(false);
 const saving = ref(false);
+const validatingPublication = ref(false);
 
 const error = ref("");
 const success = ref("");
@@ -75,6 +78,10 @@ const totalMarks = computed(() => {
         return total + Number(item.marks || 0);
     }, 0);
 });
+
+const completedAnswers = computed(() =>
+    answerQuestions.value.filter((question) => answerValues.value[question.question_number]).length
+);
 
 // =====================================================
 // AUXILIARES
@@ -213,6 +220,55 @@ const loadExamQuestions = async () => {
     }
 };
 
+const loadAnswerQuestions = async () => {
+    try {
+        const response = await api.get(`/extraction/exams/${examId}/questions`);
+        answerQuestions.value = response.data.questions || [];
+        answerValues.value = Object.fromEntries(
+            answerQuestions.value.map((question) => {
+                const correct = question.options?.find((option) => option.is_correct === true);
+                return [question.question_number, correct?.option_letter || ""];
+            })
+        );
+    } catch (err) {
+        // Exames montados manualmente podem não ter questões extraídas.
+        answerQuestions.value = [];
+        answerValues.value = {};
+    }
+};
+
+const validateAnswersAndPublish = async () => {
+    clearMessages();
+    if (!answerQuestions.value.length) {
+        error.value = "Este exame ainda não tem questões extraídas para validar.";
+        return;
+    }
+    if (completedAnswers.value !== answerQuestions.value.length) {
+        error.value = "Preencha a resposta de todas as questões antes de publicar.";
+        return;
+    }
+
+    validatingPublication.value = true;
+    try {
+        const answers = Object.fromEntries(
+            answerQuestions.value.map((question) => [
+                String(question.question_number),
+                answerValues.value[question.question_number]
+            ])
+        );
+        const response = await api.post(
+            `/exams/${examId}/validate-publish`,
+            { answers }
+        );
+        success.value = response.data.message || "Exame publicado com sucesso.";
+        await loadAll();
+    } catch (err) {
+        error.value = err.response?.data?.message || "Não foi possível validar e publicar o exame.";
+    } finally {
+        validatingPublication.value = false;
+    }
+};
+
 // =====================================================
 // CARREGAR TUDO
 // =====================================================
@@ -225,7 +281,8 @@ const loadAll = async () => {
         await Promise.all([
             loadExam(),
             loadQuestions(),
-            loadExamQuestions()
+            loadExamQuestions(),
+            loadAnswerQuestions()
         ]);
     } finally {
         loading.value = false;
@@ -710,6 +767,74 @@ onMounted(() => {
 
         </div>
 
+        <!-- GABARITO PARA VALIDAR EXAME EM REVISÃO -->
+        <section
+            v-if="answerQuestions.length && exam?.status !== 'published'"
+            class="answer-review-card"
+        >
+            <div class="answer-review-heading">
+                <div>
+                    <span class="answer-review-eyebrow">Validação do gabarito</span>
+                    <h3>Respostas do exame</h3>
+                    <p>Confira a pergunta e indique a alternativa correta em cada linha.</p>
+                </div>
+                <span class="answer-progress">
+                    {{ completedAnswers }}/{{ answerQuestions.length }} respondidas
+                </span>
+            </div>
+
+            <div class="answer-question-list">
+                <article
+                    v-for="question in answerQuestions"
+                    :key="question.id"
+                    class="answer-question-row"
+                >
+                    <div class="answer-question-title">
+                        <span class="answer-number">{{ question.question_number }}</span>
+                        <p>{{ question.statement || 'Enunciado não extraído' }}</p>
+                    </div>
+                    <label
+                        class="answer-input-label"
+                        :for="`answer-${question.id}`"
+                    >Resposta correta</label>
+                    <select
+                        :id="`answer-${question.id}`"
+                        v-model="answerValues[question.question_number]"
+                        class="form-select answer-input"
+                        :disabled="question.status === 'approved'"
+                    >
+                        <option value="">Escolha a resposta</option>
+                        <option
+                            v-for="option in question.options || []"
+                            :key="option.id || option.option_letter"
+                            :value="option.option_letter"
+                        >
+                            {{ option.option_letter }}
+                        </option>
+                    </select>
+                </article>
+            </div>
+
+            <div class="answer-review-footer">
+                <small>
+                    A publicação só avança quando todas as questões estão numeradas e têm uma resposta válida.
+                </small>
+                <button
+                    type="button"
+                    class="btn btn-success"
+                    :disabled="validatingPublication || completedAnswers !== answerQuestions.length"
+                    @click="validateAnswersAndPublish"
+                >
+                    <span
+                        v-if="validatingPublication"
+                        class="spinner-border spinner-border-sm me-2"
+                    ></span>
+                    <i v-else class="bi bi-shield-check me-2"></i>
+                    {{ validatingPublication ? 'A validar...' : 'Validar respostas e publicar exame' }}
+                </button>
+            </div>
+        </section>
+
         <!-- ========================================= -->
         <!-- ADICIONAR QUESTÃO -->
         <!-- ========================================= -->
@@ -1148,6 +1273,117 @@ onMounted(() => {
 /* =========================================
    EXAM INFO
 ========================================= */
+
+.answer-review-card {
+    margin: 0 0 24px;
+    overflow: hidden;
+    border: 1px solid #e4eaf1;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.045);
+}
+
+.answer-review-heading,
+.answer-review-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 18px 22px;
+}
+
+.answer-review-heading {
+    border-bottom: 1px solid #edf0f3;
+}
+
+.answer-review-eyebrow {
+    color: #0d6efd;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.answer-review-heading h3 {
+    margin: 3px 0;
+    color: #182230;
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.answer-review-heading p,
+.answer-review-footer small {
+    margin: 0;
+    color: #697586;
+    font-size: 0.82rem;
+}
+
+.answer-progress {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: #eef5ff;
+    color: #175cd3;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.answer-question-list {
+    max-height: 68vh;
+    overflow-y: auto;
+}
+
+.answer-question-row {
+    padding: 14px 22px;
+    border-bottom: 1px solid #edf0f3;
+}
+
+.answer-question-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+}
+
+.answer-question-title p {
+    margin: 1px 0 10px;
+    color: #253143;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.answer-number {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #eef5ff;
+    color: #175cd3;
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.answer-input-label {
+    display: block;
+    margin: 0 0 5px 39px;
+    color: #697586;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.answer-input {
+    max-width: 230px;
+    margin-left: 39px;
+}
+
+.answer-review-footer {
+    border-top: 1px solid #edf0f3;
+    background: #fbfcfe;
+}
 
 .exam-info-card {
     background: linear-gradient(
