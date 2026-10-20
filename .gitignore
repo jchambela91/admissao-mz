@@ -1,0 +1,35 @@
+backend/node_modules/
+frontend/node_modules/
+backend/.env
+backend/.env.exemple
+
+
+# Dependencias
+**/node_modules/
+
+# Variaveis de ambiente e credenciais
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs e ficheiros compilados
+*.log
+**/dist/
+**/coverage/
+
+# Documentos carregados e processados pela aplicacao
+backend/src/uploads/bulk/
+
+# Ficheiros temporarios de testes
+backend/.bulk-test-input/
+backend/scripts/__pycache__/
+backend/_test-material.pdf
+backend/_test_admin.mjs
+backend/_test_ids.json
+backend/_test_student.mjs
+
+# Ambientes Python
+**/.venv/
+**/.venv-*/
+**/__pycache__/
+*.pyc

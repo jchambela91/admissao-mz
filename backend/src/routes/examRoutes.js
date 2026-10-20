@@ -1,0 +1,109 @@
+import express from "express";
+
+import ExamController from "../controllers/examController.js";
+import ExamDocumentController from "../controllers/examDocumentController.js";
+import authMiddleware from "../middleware/authMiddleware.js";
+import roleMiddleware from "../middleware/roleMiddleware.js";
+import examUpload from "../config/examUpload.js";
+import clientAuthMiddleware   from "../middleware/clientAuthMiddleware.js";
+
+const router =  express.Router();
+
+// ======================================================
+// DOCUMENTO DO EXAME (ENUNCIADO) — ALUNO
+// Serve o PDF do enunciado de um exame publicado.
+// ======================================================
+
+router.get(
+    "/:examId/document",
+    clientAuthMiddleware,
+    ExamDocumentController.streamExamDocument.bind(
+        ExamDocumentController
+    )
+);
+
+
+router.post("/:examId/documents",authMiddleware,roleMiddleware(1),
+    examUpload.single(
+        "document"
+    ),
+
+    ExamDocumentController.upload.bind(
+        ExamDocumentController
+    )
+);
+
+
+router.get("/:examId/documents",authMiddleware,roleMiddleware(1),ExamDocumentController.byExam.bind(
+        ExamDocumentController
+    )
+);
+
+// =====================================================
+// EXAMES PUBLICADOS POR DISCIPLINA
+// =====================================================
+
+router.get(
+    "/published",
+    clientAuthMiddleware,
+    ExamController.published.bind(ExamController)
+);
+
+router.get(
+    "/subject/:subjectId",
+    clientAuthMiddleware,
+    ExamController.publishedBySubject.bind(
+        ExamController
+    )
+);
+
+router.post(
+    "/:id/publish",
+    authMiddleware,
+    roleMiddleware(1),
+
+    ExamController.publish.bind(
+        ExamController
+    )
+);
+
+router.post(
+    "/:id/validate-publish",
+    authMiddleware,
+    roleMiddleware(1),
+    ExamController.validateAndPublish.bind(ExamController)
+);
+
+router.patch(
+    "/:id/deactivate",
+    authMiddleware,
+    roleMiddleware(1),
+    ExamController.deactivate.bind(ExamController)
+);
+// =====================================================
+// EXAMS
+// =====================================================
+
+router.get(
+    "/",
+    authMiddleware,
+    ExamController.index.bind(ExamController)
+);
+
+
+
+
+
+router.get(
+    "/:id",
+    authMiddleware,
+    ExamController.show.bind(
+        ExamController
+    )
+);
+router.post("/",authMiddleware,roleMiddleware(1),ExamController.create.bind(ExamController));
+router.put("/:id",authMiddleware,roleMiddleware(1),ExamController.update.bind(ExamController));
+router.delete("/:id",authMiddleware,roleMiddleware(1),ExamController.delete.bind(ExamController));
+
+
+export default router;
