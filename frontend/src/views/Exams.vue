@@ -82,7 +82,6 @@ const filterStats = computed(() => {
 
 const countByStatus = (status) =>
     exams.value.filter((exam) => exam.status === status).length;
-
 // =====================================================
 // FUNÇÕES AUXILIARES
 // =====================================================
@@ -93,11 +92,15 @@ const getStatusLabel = (status) => {
         processing: "Processando",
         review: "Em revisão",
         published: "Publicado",
-        failed: "Falhou"
+        failed: "Falhou",
+        inactive: "Inactivado"
+
     };
 
     return labels[status] || status || "Desconhecido";
 };
+
+
 
 const getStatusClass = (status) => {
     const classes = {
@@ -105,9 +108,9 @@ const getStatusClass = (status) => {
         processing: "status-processing",
         review: "status-review",
         published: "status-published",
-        failed: "status-failed"
+        failed: "status-failed",
+        inactive: "status-inactive"
     };
-
     return classes[status] || "status-default";
 };
 
@@ -384,9 +387,9 @@ const saveExam = async () => {
 // ELIMINAR
 // =====================================================
 
-const deleteExam = async (exam) => {
+const deactivateExam = async (exam) => {
     const confirmed = window.confirm(
-        `Deseja realmente eliminar o exame "${exam.title}"?`
+        `Deseja inactivar o exame "${exam.title}"? Ele deixará de aparecer para os estudantes, mas continuará guardado no sistema.`
     );
 
     if (!confirmed) return;
@@ -395,11 +398,11 @@ const deleteExam = async (exam) => {
     success.value = "";
 
     try {
-        const response = await api.delete(`/exams/${exam.id}`);
+        const response = await api.patch(`/exams/${exam.id}/deactivate`);
 
         success.value =
             response.data?.message ||
-            "Exame eliminado com sucesso.";
+            "Exame inactivado com sucesso.";
 
         await loadExams();
 
@@ -407,11 +410,11 @@ const deleteExam = async (exam) => {
             success.value = "";
         }, 3500);
     } catch (err) {
-        console.error("Erro ao eliminar exame:", err);
+        console.error("Erro ao inactivar exame:", err);
 
         error.value =
             err.response?.data?.message ||
-            "Não foi possível eliminar o exame.";
+            "Não foi possível inactivar o exame.";
     }
 };
 
@@ -576,6 +579,7 @@ onMounted(() => {
                 class="form-select"
             >
                 <option value="">Todos os estados</option>
+
                 <option value="draft">
                     Rascunho ({{ countByStatus("draft") }})
                 </option>
@@ -591,6 +595,13 @@ onMounted(() => {
                 <option value="failed">
                     Falhou ({{ countByStatus("failed") }})
                 </option>
+                <option value="draft">Rascunho</option>
+                <option value="processing">Processando</option>
+                <option value="review">Em revisão</option>
+                <option value="published">Publicado</option>
+                <option value="failed">Falhou</option>
+                <option value="inactive">Inactivados</option>
+
             </select>
         </div>
 
@@ -676,16 +687,10 @@ onMounted(() => {
     <!-- LISTA -->
     <!-- ========================================= -->
 
-    <div
-        v-else
-        class="row g-3"
-    >
-
-        <div
-            v-for="exam in filteredExams"
-            :key="exam.id"
-            class="col-12 col-md-6 col-xl-4"
-        >
+   <div
+    v-for="exam in filteredExams"
+    :key="exam.id"
+    class="col-12 col-md-6 col-xl-4 exam-grid-item">
 
             <div class="exam-card">
 
@@ -842,15 +847,28 @@ onMounted(() => {
                             <i class="bi bi-send"></i>
                         </button>
 
+
                         <!-- ELIMINAR -->
-                        <button
-                            type="button"
-                            class="btn btn-outline-danger btn-sm"
-                            title="Eliminar exame"
-                            @click="deleteExam(exam)"
-                        >
-                            <i class="bi bi-trash"></i>
-                        </button>
+                      <!-- ELIMINAR -->
+<button
+    type="button"
+    class="btn btn-outline-danger btn-sm"
+    title="Eliminar exame"
+    @click="deleteExam(exam)"
+>
+    <i class="bi bi-trash"></i>
+</button>
+
+<!-- INACTIVAR -->
+<button
+    v-if="exam.status !== 'inactive'"
+    type="button"
+    class="btn btn-outline-warning btn-sm"
+    title="Inactivar exame"
+    @click="deactivateExam(exam)"
+>
+    <i class="bi bi-pause-circle"></i>
+</button>
 
                     </div>
 
@@ -1181,7 +1199,6 @@ onMounted(() => {
 
     </div>
 
-</div>
 
 
 </template>
@@ -1251,6 +1268,7 @@ onMounted(() => {
     border-radius: 12px;
     background: #eef5ff;
     color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1308,6 +1326,7 @@ onMounted(() => {
     color: #6c757d;
 }
 
+
 /* =========================================
    LOADING / EMPTY
 ========================================= */
@@ -1353,10 +1372,21 @@ onMounted(() => {
     background: #fff;
     border: 1px solid #e7ecf2;
     border-radius: 14px;
+
+    border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 4px 14px rgba(16, 24, 40, 0.045);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
+
+
+.exam-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.exam-grid-item { min-width: 0; }
 
 .exam-card:hover {
     transform: translateY(-3px);
@@ -1368,6 +1398,8 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     padding: 13px 14px 0;
+    padding: 10px 11px 0;
+
 }
 
 .exam-icon {
@@ -1376,6 +1408,7 @@ onMounted(() => {
     border-radius: 11px;
     background: #eef5ff;
     color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1406,6 +1439,7 @@ onMounted(() => {
 
 .status-processing {
     color: #0d6efd;
+    color: #2d607e;
     background: #eaf2ff;
 }
 
@@ -1429,8 +1463,14 @@ onMounted(() => {
     background: #f1f3f5;
 }
 
+.status-inactive {
+    color: #7a4b2b;
+    background: #fff1e5;
+}
+
 .exam-body {
     padding: 12px 14px 14px;
+    padding: 10px 11px 11px;
 }
 
 .exam-type {
@@ -1438,6 +1478,7 @@ onMounted(() => {
     align-items: center;
     gap: 8px;
     color: #0d6efd;
+    color: #2d607e;
     font-size: 0.68rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -1461,6 +1502,10 @@ onMounted(() => {
     font-size: 0.78rem;
     line-height: 1.4;
     margin-bottom: 10px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .exam-meta {
@@ -1531,13 +1576,24 @@ onMounted(() => {
 }
 
 .exam-footer {
+
     padding: 10px 14px;
+    padding: 8px 11px;
     border-top: 1px solid #edf0f3;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
 }
+
+
+.status-inactive { color: #7a4b2b; background: #fff1e5; }
+
+@media (max-width: 1199.98px) { .exam-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 991.98px) { .exam-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) { .exam-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .exam-grid { grid-template-columns: 1fr; } }
+
 
 /* =========================================
    MODAL
@@ -1635,6 +1691,7 @@ onMounted(() => {
 .form-select:focus {
     border-color: #86b7fe;
     box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.1);
+    box-shadow: 0 0 0 0.2rem rgba(45, 96, 126, 0.1);
 }
 
 .form-help {

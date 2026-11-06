@@ -1,30 +1,36 @@
-backend/node_modules/
-frontend/node_modules/
-backend/.env
-backend/.env.exemple
-backend/src/uploads
-backend/src/uploads/bulk/
-backend/src/uploads/editais/
-backend/src/uploads/exams/
-backend/.bulk-test-input/
-mobile/
-# Dependencias
+# =====================================================
+# DEPENDENCIAS
+# =====================================================
 **/node_modules/
 
-# Variaveis de ambiente e credenciais
+# =====================================================
+# VARIAVEIS DE AMBIENTE E CREDENCIAIS
+# =====================================================
 **/.env
 **/.env.*
 !**/.env.example
 
-# Logs e ficheiros compilados
+backend/.env.exemple
+
+# =====================================================
+# UPLOADS E DOCUMENTOS PRIVADOS
+# =====================================================
+backend/src/uploads/
+backend/.bulk-test-input/
+
+# =====================================================
+# PROJECTO MOBILE (AINDA EM DESENVOLVIMENTO)
+# =====================================================
+/mobile/
+
+# =====================================================
+# LOGS E FICHEIROS COMPILADOS
+# =====================================================
 *.log
 **/dist/
 **/coverage/
+**/.scratch/
 
-# Documentos carregados e processados pela aplicacao
-
-
-
-# Ficheiros temporários de importação/verificação
-.scratch/
-backend/.scratch/
+# =====================================================
+# FICHEIROS TEMPORARIOS DE TESTES
+# =====================================================
