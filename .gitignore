@@ -34,3 +34,10 @@ backend/.bulk-test-input/
 # =====================================================
 # FICHEIROS TEMPORARIOS DE TESTES
 # =====================================================
+
+# Ficheiros temporarios e de testes
+*.pid
+**/__pycache__/
+backend/_test_*.mjs
+backend/_test_*.json
+backend/_test-material.pdf
