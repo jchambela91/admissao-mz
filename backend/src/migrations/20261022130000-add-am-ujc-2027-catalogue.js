@@ -380,34 +380,56 @@ module.exports = {
                         courseId = created.id;
                     }
 
-                    for (const [subjectName, weight] of course.subjects) {
-                        const [subject] = await select(
-                            "SELECT id FROM subjects WHERE name = ?",
-                            [subjectName]
-                        );
+             for (const [subjectName, weight] of course.subjects) {
+    // Procurar a disciplina na base de dados
+    let [subject] = await select(
+        "SELECT id FROM subjects WHERE name = ?",
+        [subjectName]
+    );
 
-                        if (!subject) {
-                            throw new Error(
-                                `Disciplina não encontrada: ${subjectName}`
-                            );
-                        }
+    // Se não existir, criar a disciplina
+    if (!subject) {
+        const slug = subjectName
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
 
-                        const [existingLink] = await select(
-                            "SELECT id FROM course_subjects WHERE course_id = ? AND subject_id = ?",
-                            [courseId, subject.id]
-                        );
+        await queryInterface.bulkInsert("subjects", [{
+            name: subjectName,
+            slug,
+            description: `Disciplina de exame de admissão: ${subjectName}`,
+            status: true,
+            created_at: now,
+            updated_at: now
+        }]);
 
-                        if (!existingLink) {
-                            await queryInterface.bulkInsert("course_subjects", [{
-                                course_id: courseId,
-                                subject_id: subject.id,
-                                required: true,
-                                weight,
-                                created_at: now,
-                                updated_at: now
-                            }]);
-                        }
-                    }
+        // Recuperar o ID da disciplina criada
+        [subject] = await select(
+            "SELECT id FROM subjects WHERE name = ?",
+            [subjectName]
+        );
+    }
+
+    // Verificar se a disciplina já está associada ao curso
+    const [existingLink] = await select(
+        "SELECT id FROM course_subjects WHERE course_id = ? AND subject_id = ?",
+        [courseId, subject.id]
+    );
+
+    // Criar associação apenas se ainda não existir
+    if (!existingLink) {
+        await queryInterface.bulkInsert("course_subjects", [{
+            course_id: courseId,
+            subject_id: subject.id,
+            required: true,
+            weight,
+            created_at: now,
+            updated_at: now
+        }]);
+    }
+}
                 }
             }
         }
