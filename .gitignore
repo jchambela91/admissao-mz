@@ -6,7 +6,7 @@ backend/src/uploads
 backend/src/uploads/bulk/
 backend/src/uploads/editais/
 backend/src/uploads/exams/
-
+mobile/
 # Dependencias
 **/node_modules/
 
