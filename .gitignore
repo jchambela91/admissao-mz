@@ -6,6 +6,7 @@ backend/src/uploads
 backend/src/uploads/bulk/
 backend/src/uploads/editais/
 backend/src/uploads/exams/
+backend/.bulk-test-input/
 mobile/
 # Dependencias
 **/node_modules/
