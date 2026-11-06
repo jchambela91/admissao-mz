@@ -50,7 +50,8 @@ class SubjectService {
 
                             through: {
                                 attributes: [
-                                    "required"
+                                    "required",
+                                    "weight"
                                 ]
                             }
                         }
@@ -249,7 +250,8 @@ class SubjectService {
 
                         through: {
                             attributes: [
-                                "required"
+                                "required",
+                                "weight"
                             ]
                         }
                     }

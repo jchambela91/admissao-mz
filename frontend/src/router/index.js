@@ -1,5 +1,17 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { useClientAuthStore } from "../stores/clientAuthStore.js";
+
+import {
+    isAdminSessionValid,
+    ensureAdminWatcher,
+    clearAdminSession
+} from "../utils/adminSession.js";
+
+import {
+    CLIENT_IDLE_MS,
+    SESSION_KEYS,
+    clearSessionStorage,
+    isSessionActive
+} from "../utils/sessionGuard.js";
 
 // ======================================================
 // ADMIN
@@ -23,6 +35,8 @@ import Topics from "../views/Topics.vue";
 import Questions from "../views/Questions.vue";
 import StudyMaterials from "../views/StudyMaterials.vue";
 import Contacts from "../views/Contacts.vue";
+import Subscriptions from "../views/Subscriptions.vue";
+import Scholarships from "../views/Scholarships.vue";
 
 // ======================================================
 // CLIENTE
@@ -30,6 +44,7 @@ import Contacts from "../views/Contacts.vue";
 
 import ClientDashboard from "../views/client/ClientDashboard.vue";
 import ClientProfile from "../views/client/ClientProfile.vue";
+import ClientSubscription from "../views/client/ClientSubscription.vue";
 
 // ======================================================
 // ROTAS
@@ -74,6 +89,13 @@ const routes = [
                     import("../views/public/Universities.vue")
             },
 
+            // A ANTIGA PÁGINA PÚBLICA DE EXAMES PASSOU PARA
+            // A ÁREA DO ESTUDANTE; REDIRIGIR LINKS ANTIGOS.
+            {
+                path: "/exames",
+                redirect: "/"
+            },
+
             // CADASTRO
             {
                 path: "/cadastro",
@@ -96,6 +118,30 @@ const routes = [
                 name: "Assistant",
                 component: () =>
                     import("../views/public/AiAssistant.vue")
+            },
+
+            // BOLSAS DE ESTUDO (acesso pago)
+            {
+                path: "/bolsas-de-estudo",
+                name: "ScholarshipsGate",
+                component: () => import("../views/public/PanelGate.vue"),
+                props: { panel: "scholarships" }
+            },
+
+            // CRIAÇÃO DE CV (acesso pago)
+            {
+                path: "/criar-cv",
+                name: "CvGate",
+                component: () => import("../views/public/PanelGate.vue"),
+                props: { panel: "cv" }
+            },
+
+            // SOBRE NÓS
+            {
+                path: "/sobre-nos",
+                name: "About",
+                component: () =>
+                    import("../views/public/About.vue")
             },
 
             // CONTACTO
@@ -130,6 +176,27 @@ const routes = [
         meta: {
             requiresClientAuth: true
         }
+    },
+
+    {
+        path: "/client/subscription",
+        name: "ClientSubscription",
+        component: ClientSubscription,
+        meta: { requiresClientAuth: true }
+    },
+
+    {
+        path: "/client/bolsas",
+        name: "ClientScholarships",
+        component: () => import("../views/client/ClientScholarships.vue"),
+        meta: { requiresClientAuth: true }
+    },
+
+    {
+        path: "/client/cv",
+        name: "ClientCv",
+        component: () => import("../views/client/ClientCv.vue"),
+        meta: { requiresClientAuth: true }
     },
 
     {
@@ -186,6 +253,27 @@ const routes = [
         component: () =>
             import("../views/client/ClientExams.vue"),
 
+        meta: {
+            requiresClientAuth: true
+        }
+    },
+
+    {
+        path: "/client/exames-resolvidos",
+        name: "ClientSolvedExams",
+        component: () =>
+            import("../views/client/ClientSolvedExams.vue"),
+
+        meta: {
+            requiresClientAuth: true
+        }
+    },
+
+    {
+        path: "/client/results",
+        name: "ClientResults",
+        component: () =>
+            import("../views/client/ClientResults.vue"),
         meta: {
             requiresClientAuth: true
         }
@@ -262,6 +350,27 @@ const routes = [
                 path: "/clients",
                 name: "clients",
                 component: Clients
+            },
+
+            {
+                path: "/subscriptions",
+                name: "subscriptions",
+                component: Subscriptions,
+                meta: { requiresAuth: true }
+            },
+
+            {
+                path: "/scholarships",
+                name: "scholarships",
+                component: Scholarships,
+                meta: { requiresAuth: true }
+            },
+
+            {
+                path: "/promos",
+                name: "promos",
+                component: () => import("../views/Promos.vue"),
+                meta: { requiresAuth: true }
             },
 
             // UTILIZADORES
@@ -406,25 +515,52 @@ const router = createRouter({
 
 router.beforeEach((to) => {
 
-    // ==============================================
-    // TOKENS
-    // ==============================================
+    /*
+     * ==============================================
+     * ESTADO DAS SESSÕES
+     * ==============================================
+     *
+     * Já não basta "existe token?": o JWT pode estar expirado
+     * (o do admin durava 1 dia e sobrevivia à noite) e a sessão
+     * pode ter ficado inativa. Só é válida se as três coisas
+     * estiverem certas: token, expiração e última atividade.
+     */
 
     const adminToken =
         localStorage.getItem("token");
 
+    const adminSessionValid =
+        isAdminSessionValid();
+
     const clientToken =
         localStorage.getItem("client_token");
+
+    const clientSessionValid =
+        isSessionActive({
+            tokenKey: SESSION_KEYS.client.token,
+            lastActivityKey: SESSION_KEYS.client.lastActivity,
+            idleMs: CLIENT_IDLE_MS
+        });
 
 
     // ==============================================
     // ROTAS ADMINISTRATIVAS
     // ==============================================
 
-    if (to.meta.requiresAuth && !adminToken){
+    if (to.meta.requiresAuth && !adminSessionValid) {
+
+        clearAdminSession();
+
         return {
-            name: "login"
+            name: "login",
+            // Só mostra o aviso quando havia mesmo uma sessão.
+            query: adminToken ? { expired: "1" } : {}
         };
+    }
+
+    if (adminSessionValid) {
+        // Mantém o relógio de inatividade ativo em qualquer página.
+        ensureAdminWatcher();
     }
 
 
@@ -432,7 +568,7 @@ router.beforeEach((to) => {
     // ADMIN JÁ AUTENTICADO
     // ==============================================
 
-    if (to.name === "login" && adminToken) {
+    if (to.name === "login" && adminSessionValid) {
         return {
             name: "dashboard"
         };
@@ -445,15 +581,19 @@ router.beforeEach((to) => {
 
     if (
         to.meta.requiresClientAuth &&
-        !clientToken
+        !clientSessionValid
     ) {
+        // Limpar aqui evita o ciclo ClientLogin -> ClientDashboard
+        // causado por um token antigo ainda presente no localStorage.
+        clearSessionStorage(SESSION_KEYS.client);
+
         return {
             name: "ClientLogin"
         };
     }
 
 
-    if ( to.name === "ClientLogin" && clientToken){
+    if ( to.name === "ClientLogin" && clientSessionValid){
         return {
             name: "ClientDashboard"
         };

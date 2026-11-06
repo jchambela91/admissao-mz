@@ -95,7 +95,7 @@ class CourseService {
 
                     through: {
                         attributes: [
-                            "required"
+                            "required", "weight"
                         ]
                     }
                 }
@@ -131,7 +131,7 @@ class CourseService {
                             as: "subjects",
                             through: {
                                 attributes: [
-                                    "required"
+                                    "required", "weight"
                                 ]
                             }
                         }
@@ -183,7 +183,7 @@ class CourseService {
 
                     through: {
                         attributes: [
-                            "required"
+                            "required", "weight"
                         ]
                     }
                 }
@@ -236,7 +236,7 @@ class CourseService {
 
                     through: {
                         attributes: [
-                            "required"
+                            "required", "weight"
                         ]
                     }
                 }

@@ -160,7 +160,27 @@ export const detectSections = (lines, brochureSubject) => {
             continue;
         }
 
-        if (!/exame/i.test(raw)) {
+        // Cabeçalhos de exames oficiais ("Exame de Química
+        // - 2013") e também os guias de correcção gerados
+        // pela app ("Filosofia - UEM 2020"), que não usam
+        // a palavra "Exame".
+        const examHeader = /exame/i.test(raw);
+
+        const guideHeader =
+            /(?:guia|correc|corre[cç]|respostas|gabarito|universidade|admiss[aã]o|\buem\b)/i
+                .test(raw);
+
+        if (!examHeader && !guideHeader) {
+            continue;
+        }
+
+        // Um cabeçalho de guia é curto e não começa por uma
+        // questão. Isto evita que uma frase do enunciado que
+        // mencione a universidade e um ano abra uma secção.
+        if (
+            !examHeader &&
+            (raw.length > 80 || /^\d{1,3}[.)]\s/.test(raw))
+        ) {
             continue;
         }
 
@@ -202,6 +222,13 @@ export const detectSections = (lines, brochureSubject) => {
 
         const subject =
             findDiscipline(raw) ?? brochureSubject ?? null;
+
+        // Um guia de correcção sem disciplina no cabeçalho
+        // pode ser identificado pelo nome do ficheiro; sem
+        // qualquer disciplina não há como associar o exame.
+        if (!subject) {
+            continue;
+        }
 
         const variant = findVariant(raw);
 
@@ -291,6 +318,8 @@ export const readBrochure = async (filePath, originalName = null) => {
 // ----------------------------------------------
 
 const RESPONSE_PATTERNS = [
+    // Guias gerados pela app: "[CORRECTA] B) Tales de Mileto".
+    /^[\[(]\s*(?:correcta|correta)\s*[\])]\s*\(?\s*([A-E])\b/i,
     /resposta\s*:\s*["“”]?\s*[\[(]?\s*([A-E])\b/i,
     /resposta\s+([A-E])\b/i,
     /^sol\.?\s*:\s*\[?\s*([A-E])\b/i,

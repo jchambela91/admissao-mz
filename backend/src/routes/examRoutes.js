@@ -22,6 +22,34 @@ router.get(
     )
 );
 
+// ======================================================
+// EXAMES RESOLVIDOS — PAINEL PAGO
+// A lista é acessível ao aluno autenticado; o PDF do
+// gabarito exige o acesso "solved_exams" activo.
+// ======================================================
+
+router.get(
+    "/solved",
+    clientAuthMiddleware,
+    ExamController.solved.bind(ExamController)
+);
+
+// Pacote ZIP com todos os PDFs de respostas de uma
+// disciplina numa universidade (acesso pago).
+router.get(
+    "/solved/bundle",
+    clientAuthMiddleware,
+    ExamController.solvedBundle.bind(ExamController)
+);
+
+router.get(
+    "/:examId/solved-document",
+    clientAuthMiddleware,
+    ExamDocumentController.streamSolvedDocument.bind(
+        ExamDocumentController
+    )
+);
+
 
 router.post("/:examId/documents",authMiddleware,roleMiddleware(1),
     examUpload.single(
@@ -37,6 +65,22 @@ router.post("/:examId/documents",authMiddleware,roleMiddleware(1),
 router.get("/:examId/documents",authMiddleware,roleMiddleware(1),ExamDocumentController.byExam.bind(
         ExamDocumentController
     )
+);
+
+// ======================================================
+// ENUNCIADO + GABARITO NUM SÓ PASSO
+// Extrai as questões, aplica as respostas, aprova e publica.
+// ======================================================
+
+router.post(
+    "/:examId/import-with-answers",
+    authMiddleware,
+    roleMiddleware(1),
+    examUpload.fields([
+        { name: "exam", maxCount: 1 },
+        { name: "answer_key", maxCount: 1 }
+    ]),
+    ExamController.importWithAnswers.bind(ExamController)
 );
 
 // =====================================================
@@ -72,6 +116,13 @@ router.post(
     authMiddleware,
     roleMiddleware(1),
     ExamController.validateAndPublish.bind(ExamController)
+);
+
+router.patch(
+    "/:id/deactivate",
+    authMiddleware,
+    roleMiddleware(1),
+    ExamController.deactivate.bind(ExamController)
 );
 // =====================================================
 // EXAMS

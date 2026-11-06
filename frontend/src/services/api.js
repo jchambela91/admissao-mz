@@ -1,8 +1,36 @@
 import axios from "axios";
+import { expireAdminSession } from "../utils/adminSession.js";
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL
 });
+
+const isStudyMaterialClientRoute = (url) =>
+    url.includes("/study-material/subject/") ||
+    /\/study-material\/[^/]+\/(open|file)(\?|$)/.test(url);
+
+const isClientApiRoute = (url) => {
+    const clientRoutes = [
+        "/client-auth",
+        "/exam-attempts",
+        "/student-answers",
+        "/client/exams",
+        "/exams/published",
+        "/exams/subject",
+        "/exams/solved",
+        "/subscriptions/me",
+        "/panels/me",
+        "/cv/me",
+        "/scholarships/me"
+    ];
+
+    return clientRoutes.some((route) => url.includes(route)) ||
+        /\/exams\/[^/?]+\/document(?:\?|$)/.test(url) ||
+        /\/exams\/[^/?]+\/solved-document(?:\?|$)/.test(url) ||
+        /\/panels\/[^/]+\/payments(?:\/|\?|$)/.test(url) ||
+        /\/scholarships\/[^/]+\/apply(?:\?|$)/.test(url) ||
+        isStudyMaterialClientRoute(url);
+};
 
 
 // ============================================================
@@ -18,28 +46,7 @@ api.interceptors.request.use(
         // ROTAS EXCLUSIVAS DO CLIENTE / ESTUDANTE
         // ====================================================
 
-        const clientRoutes = [
-            "/client-auth",
-            "/exam-attempts",
-            "/student-answers",
-            "/client/exams",
-            "/exams/subject"
-        ];
-
-        // Materiais de estudo: só as rotas DO ALUNO usam
-        // o token de estudante. As operações admin
-        // (GET/POST /study-material e PUT/DELETE /:id)
-        // mantêm o token administrativo.
-        const isStudyMaterialClientRoute =
-            url.includes("/study-material/subject/") ||
-            /\/study-material\/[^/]+\/(open|file)(\?|$)/
-                .test(url);
-
-        const isClientRoute =
-            clientRoutes.some((route) =>
-                url.includes(route)
-            ) ||
-            isStudyMaterialClientRoute;
+        const isClientRoute = isClientApiRoute(url);
 
 
         // ====================================================
@@ -114,24 +121,16 @@ api.interceptors.response.use(
             // "preso" com a UI ainda a parecer autenticada.
             // ================================================
 
-            const isStudyMaterialClientRoute =
-                url.includes("/study-material/subject/") ||
-                /\/study-material\/[^/]+\/(open|file)(\?|$)/
-                    .test(url);
-
-            const isClientRoute =
-                url.includes("/client-auth") ||
-                url.includes("/exam-attempts") ||
-                url.includes("/student-answers") ||
-                url.includes("/client/exams") ||
-                url.includes("/exams/subject") ||
-                isStudyMaterialClientRoute;
+            const isClientRoute = isClientApiRoute(url);
 
             // Tentativas de autenticação falhadas não encerram
             // a sessão — a própria vista de login mostra o erro.
+            // O logout também não deve disparar o aviso de expiração.
             const isAuthAttempt =
                 url.includes("/client-auth/login") ||
-                url.includes("/client-auth/register");
+                url.includes("/client-auth/register") ||
+                url.includes("/auth/login") ||
+                url.includes("/auth/logout");
 
             if (isClientRoute && !isAuthAttempt) {
 
@@ -143,6 +142,19 @@ api.interceptors.response.use(
                 window.dispatchEvent(
                     new Event("client-session-expired")
                 );
+
+            }
+
+            /*
+             * Sessão administrativa: o servidor responde 401 quando o
+             * JWT expirou, quando a sessão foi revogada (logout) ou
+             * quando ficou inativa. Sem isto, o /admin ficava montado
+             * com o token antigo no localStorage — era o sintoma de
+             * "entra de manhã e ainda está autenticado".
+             */
+            if (!isClientRoute && !isAuthAttempt) {
+
+                expireAdminSession();
 
             }
 

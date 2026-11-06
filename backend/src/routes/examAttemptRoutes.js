@@ -54,6 +54,17 @@ router.get(
 );
 
 
+router.patch(
+    "/:id/cancel",
+
+    clientAuthMiddleware,
+
+    ExamAttemptController.cancel.bind(
+        ExamAttemptController
+    )
+);
+
+
 router.get(
     "/:id",
 

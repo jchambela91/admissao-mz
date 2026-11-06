@@ -1,10 +1,14 @@
 import sequelize
     from "../config/database.js";
 
-import {Exam,ExamDocument,ExamExtractionJob,ExtractedQuestion,ExtractedQuestionOption,Topic
+import {Exam,ExamDocument,ExamExtractionJob,ExamQuestion,ExtractedQuestion,ExtractedQuestionOption,Topic
 } from "../models/index.js";
 
 import PdfExtractionService from "./pdfExtractionService.js";
+import {
+    readBrochure,
+    applySectionToQuestions
+} from "./brochureAnswerService.js";
 
 
 class ExamExtractionService {
@@ -245,6 +249,27 @@ class ExamExtractionService {
         // O exame continua "processing" até todas as
         // questões serem revistas (o approve passa a
         // "review" quando não resta nenhuma pendente).
+        //
+        // Excepção: se o exame já tem questões aprovadas
+        // (por exemplo vindas de uma importação anterior),
+        // não pode ficar preso em "processing" só porque a
+        // nova extração deixou pendentes. Sem isto, o exame
+        // nunca aparecia na revisão nem era publicado.
+        const approved =
+            await ExamQuestion.count({
+                where: { exam_id: exam.id }
+            });
+
+        if (
+            approved > 0 &&
+            exam.status === "processing"
+        ) {
+
+            await exam.update({
+                status: "review"
+            });
+
+        }
 
         return questions.length;
     }
@@ -363,6 +388,37 @@ class ExamExtractionService {
     // questões ficaram com resposta marcada.
     // ==================================================
 
+    async applyAnswerKeyToExam(examId) {
+
+        const questions =
+            await ExtractedQuestion.findAll({
+                where: { exam_id: examId },
+                include: [{
+                    model: ExtractedQuestionOption,
+                    as: "options"
+                }],
+                order: [["question_number", "ASC"]]
+            });
+
+        if (!questions.length) {
+            return 0;
+        }
+
+        const applied =
+            await this.applyAnswerKey(examId, questions);
+
+        for (const question of questions) {
+            for (const option of question.options) {
+                if (option.changed()) {
+                    await option.save();
+                }
+            }
+        }
+
+        return applied;
+    }
+
+
     async applyAnswerKey(examId, questions) {
 
         const answerKey =
@@ -375,7 +431,72 @@ class ExamExtractionService {
             });
 
 
-        if (!answerKey || !answerKey.parsed_answers) {
+        if (!answerKey) {
+            return 0;
+        }
+
+
+        // ==============================================
+        // 1) ALINHAMENTO PELO TEXTO DA BROCHURA
+        //
+        // O guia pode saltar questões ou ter numeração
+        // diferente do enunciado. Nesse caso o alinhamento
+        // por enunciado é mais seguro do que casar número
+        // com número. Só cai para o parsed_answers se o
+        // PDF não tiver secções reconhecíveis.
+        // ==============================================
+
+        if (answerKey.file_path) {
+
+            try {
+
+                const { lines, sections } =
+                    await readBrochure(
+                        answerKey.file_path,
+                        answerKey.original_name
+                    );
+
+                let best = null;
+
+                for (const section of sections) {
+                    const outcome =
+                        applySectionToQuestions(
+                            lines,
+                            section,
+                            questions
+                        );
+
+                    if (
+                        !best ||
+                        outcome.applied > best.applied
+                    ) {
+                        best = { ...outcome, section };
+                    }
+                }
+
+                if (best && best.applied > 0) {
+                    // Volta a aplicar a melhor secção: as
+                    // tentativas anteriores podem ter deixado
+                    // marcações de outra secção na memória.
+                    applySectionToQuestions(
+                        lines,
+                        best.section,
+                        questions
+                    );
+
+                    return best.applied;
+                }
+
+            } catch (error) {
+                console.warn(
+                    "Gabarito: alinhamento pelo PDF falhou:",
+                    error.message
+                );
+            }
+        }
+
+
+        if (!answerKey.parsed_answers) {
             return 0;
         }
 

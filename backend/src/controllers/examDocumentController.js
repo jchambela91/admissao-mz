@@ -1,4 +1,5 @@
 import ExamDocumentService   from "../services/examDocumentService.js";
+import panelAccessService    from "../services/panelAccessService.js";
 
 
 class ExamDocumentController {
@@ -112,7 +113,74 @@ class ExamDocumentController {
 
     }
 
-}
+    // ==============================================
+    // EXAME RESOLVIDO (GABARITO) — DOWNLOAD PAGO
+    //
+    // O acesso ao painel "Exames Resolvidos" é
+    // confirmado no servidor antes de o ficheiro ser
+    // enviado. O botão da interface é só a parte
+    // visível: sem acesso activo a API responde 403.
+    // ==============================================
 
+    async streamSolvedDocument(req, res) {
+        try {
+
+            await panelAccessService.requireAccess(
+                req.client.id,
+                "solved_exams"
+            );
+
+
+            const found =
+                await ExamDocumentService
+                    .findAnswerKeyDocument(
+                        req.params.examId
+                    );
+
+
+            if (!found) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Exame resolvido não disponível"
+                });
+            }
+
+
+            const { document, absolutePath } = found;
+
+
+            const fileName =
+                String(document.original_name || `exame-resolvido-${req.params.examId}.pdf`)
+                    .replace(/[^\w.\- ]+/g, "_");
+
+
+            res.set("Content-Type", document.file_type || "application/pdf");
+
+            if (document.file_size) {
+                res.set("Content-Length", String(document.file_size));
+            }
+
+            res.set(
+                "Content-Disposition",
+                `inline; filename="${fileName}"`
+            );
+
+
+            return res.sendFile(absolutePath);
+
+        } catch (error) {
+
+            return res
+                .status(error.status || 500)
+                .json({
+                    success: false,
+                    message: error.message
+                });
+
+        }
+
+    }
+
+}
 
 export default new ExamDocumentController();

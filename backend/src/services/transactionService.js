@@ -20,7 +20,8 @@ class TransactionService {
                 {
                     model: User,
                     as: "user",
-                    attributes: ["id", "name"]
+                    attributes: ["id", "name"],
+                    required: false
                 }
             ],
 

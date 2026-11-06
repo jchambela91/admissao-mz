@@ -134,8 +134,10 @@ class PdfExtractionService {
 
         // Alternativa no início da linha: "A." / "A)"
         // (maiúsculas ou minúsculas: "a) Raíz")
+        // Inclui ":" porque os PDFs com OCR escrevem as
+        // alternativas como "A: texto" / "B: texto".
         const optionStart =
-            /^([A-Ea-e])[.)]\s*(.*)$/;
+            /^([A-Ea-e])\s*[.):]\s*(.*)$/;
 
         // Alternativas marcadas ao longo da linha:
         // "A. texto B. texto ..."
@@ -146,7 +148,7 @@ class PdfExtractionService {
         // match anterior). Aceita-se também fim de
         // linha ("… D. E." sem espaço final).
         const inlineMarkers =
-            /(?:^|\s)([A-Ea-e])[.)](?=\s|$)/g;
+            /(?:^|\s)([A-Ea-e])\s*[.):](?=\s|$)/g;
 
         // "12. C" -> gabarito misturado no PDF
         const bareAnswer =
@@ -155,8 +157,11 @@ class PdfExtractionService {
         // Número de questão a meio de linha, seguido
         // de maiúscula (evita cortar "3 tipos"):
         // "E. Haeckel. 2 Em que alternativa ..."
+        // O que vem a seguir ao número tem de parecer uma
+        // palavra (maiúscula + minúsculas), não uma unidade:
+        // "… B. 1 L C. 2 L …" não são cabeças de questão.
         const embeddedPattern =
-            /(?:^|\s)(\d{1,3})\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÀÇ"“‘(])/g;
+            /(?:^|\s)(\d{1,3})\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÀÇ][a-zà-ÿ]|[«"“‘(])/g;
 
         // Instruções numeradas do cabeçalho NÃO são
         // questões ("1. Preencha as suas respostas...",
@@ -164,12 +169,32 @@ class PdfExtractionService {
         // Sem este filtro, entram na sequência e
         // estragam a numeração das questões reais.
         const instructionLine =
-            /^(?:Preencha|Na FOLHA|A maquina de leitura|A máquina de leitura|PASSE PARA|INSTRUÇ|INSTRU C|Leia o texto|Indique a alternativa|Disciplina:|Duração:|Duraqio|Questões:|por quest)/i;
+            /^(?:Preencha|Na FOLHA|A maquina de leitura|A máquina de leitura|PASSE PARA|INSTRUÇ|INSTRU C|Disciplina:|Duração:|Duraqio|Questões:|por quest)/i;
+
+        // "Leia o texto" / "Indique a alternativa" abrem
+        // instruções do cabeçalho, mas também enunciados
+        // verdadeiros ("71. Indique a alternativa que
+        // lista somente doenças …"). Só contam como
+        // instrução quando são curtos.
+        const instructionPrefix =
+            /^(?:Leia o texto|Indique a alternativa)/i;
+
+        const isInstruction = (text) =>
+            instructionLine.test(text) ||
+            (
+                instructionPrefix.test(text) &&
+                String(text).length < 80
+            );
 
         // Rodapé/cabeçalho de página não deve juntar-se
         // a enunciados nem alternativas
         const pageFooter =
             /\bP[áa]gina\s*\d+\s*de\s*\d+\b/i;
+
+        // "Fim!" no fim da prova não pertence à última
+        // alternativa.
+        const closingLine =
+            /^fim\s*[!.]*$/i;
 
 
         // -------------------------------------------
@@ -277,8 +302,8 @@ class PdfExtractionService {
             }
 
 
-            // Rodapé de página: ignorar
-            if (pageFooter.test(line)) {
+            // Rodapé de página / "Fim!": ignorar
+            if (pageFooter.test(line) || closingLine.test(line)) {
                 continue;
             }
 
@@ -377,11 +402,36 @@ class PdfExtractionService {
                     (queue.find(raw => raw.trim()) ?? "")
                         .trim();
 
-                const looksLikeStatement =
-                    next.length >= 15 &&
+                const startsText =
                     /^[A-Za-zÀ-ÿ\"“'«(]/.test(next);
 
-                if (looksLikeStatement) {
+                const looksLikeStatement =
+                    next.length >= 15 && startsText;
+
+                const value = parseInt(bareNumber[1], 10);
+
+                const followsSequence =
+                    value === lastNumber + 1;
+
+                const opensDocument =
+                    lastNumber === 0 &&
+                    section.questions.length === 0 &&
+                    value >= 1 &&
+                    value <= 120;
+
+                // Número sozinho na linha: aceita-se também
+                // com um enunciado curto ("62." + "Na
+                // reacção …"), desde que siga a sequência
+                // ou abra o documento. O expoente de uma
+                // fórmula ("(g = 10 m/s" / "2" / ")") fica
+                // de fora porque a linha seguinte não é
+                // texto.
+                const continuesSequence =
+                    (followsSequence || opensDocument) &&
+                    next.length >= 8 &&
+                    startsText;
+
+                if (looksLikeStatement || continuesSequence) {
                     match = [null, bareNumber[1], ""];
                 }
                 // senão: expoente/fragmento — cai para o
@@ -406,7 +456,7 @@ class PdfExtractionService {
 
                 // Linhas de instrução/cabeçalho não
                 // são questões
-                if (instructionLine.test(statement)) {
+                if (isInstruction(statement)) {
                     continue;
                 }
 
@@ -463,8 +513,22 @@ class PdfExtractionService {
                     lastNumber > 1 &&
                     sectionComplete < 2;
 
+                // PRIMEIRA QUESTÃO DO DOCUMENTO
+                // A numeração pode não começar em 1: as
+                // provas da UEM da série II (Física,
+                // Biologia II, Geografia II, História I,
+                // Português II, Química II) numeram as
+                // questões de 41 a 80. Sem isto, nenhuma
+                // passava na janela sequencial (41 > 0+6)
+                // e o exame ficava sem questões.
+                const firstOfDocument =
+                    lastNumber === 0 &&
+                    section.questions.length === 0 &&
+                    number >= 1 &&
+                    number <= 120 &&
+                    (statement.length >= 15 || statement === "");
 
-                if (!sequential && !restart) {
+                if (!sequential && !restart && !firstOfDocument) {
 
                     // Número fora de sequência que
                     // não é reinício: linha qualquer
@@ -477,7 +541,6 @@ class PdfExtractionService {
                 if (restart) {
                     startSection();
                 }
-
 
                 lastNumber = number;
 
@@ -525,7 +588,7 @@ class PdfExtractionService {
                 current.options.length >= 3 &&
                 /^[A-ZÁÉÍÓÚÂÊÔÃÕ]/.test(line) &&
                 line.length >= 20 &&
-                !instructionLine.test(line) &&
+                !isInstruction(line) &&
                 !optionStart.test(line)
             ) {
 
@@ -763,9 +826,46 @@ class PdfExtractionService {
         const answerPattern =
             /^(\d{1,3})\s*[.)\-–:]?\s*\(?([A-Ea-e])\)?\s*$/;
 
+        // Guias de correcção da app: a questão é uma linha
+        // normal e a resposta vem marcada na alternativa
+        // ("[CORRECTA] B) Tales de Mileto").
+        const markedAnswer =
+            /^[\[(]\s*(?:correcta|correta)\s*[\])]\s*\(?\s*([A-Ea-e])\b/i;
+
+        const questionStart =
+            /^(\d{1,3})[.)]\s+\S/;
+
+        let current = null;
+
         for (const rawLine of lines) {
 
             const line = rawLine.trim();
+
+            const question = line.match(questionStart);
+
+            if (question) {
+                const number = parseInt(question[1], 10);
+                const maxNext = (current ?? 0) + 6;
+
+                if (
+                    number >= 1 &&
+                    number <= 100 &&
+                    (current === null ||
+                        (number > current && number <= maxNext))
+                ) {
+                    current = number;
+                }
+            }
+
+            const marked = line.match(markedAnswer);
+
+            if (marked && current !== null) {
+                if (!(current in answers)) {
+                    answers[current] = marked[1].toUpperCase();
+                }
+                continue;
+            }
+
             const match = line.match(answerPattern);
 
             if (!match) {

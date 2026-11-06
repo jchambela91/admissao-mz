@@ -81,6 +81,11 @@ const ExamAttempt = sequelize.define(
             defaultValue: 0
         },
 
+        max_questions: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
+
 
         correct_answers: {
             type: DataTypes.INTEGER,

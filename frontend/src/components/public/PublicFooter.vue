@@ -1,3 +1,7 @@
+<script setup>
+import logoAdmissao from "../../assets/logo-admissao.jpeg";
+</script>
+
 <template>
 
     <footer class="public-footer">
@@ -12,24 +16,7 @@
                 <div class="col-lg-4">
 
                     <div class="footer-brand">
-
-                        <div class="footer-icon">
-
-                            <i class="bi bi-mortarboard-fill"></i>
-
-                        </div>
-
-                        <div>
-
-                            <h5>
-                                ADMISSÃO MZ
-                            </h5>
-
-                            <small>
-                                Plataforma de preparação académica
-                            </small>
-
-                        </div>
+                        <img :src="logoAdmissao" alt="Admissão MZ — Preparação para o seu futuro" class="footer-logo">
 
                     </div>
 
@@ -102,21 +89,27 @@
                         </li>
 
                         <li>
-                            <a href="#">
+                            <router-link :to="{ name: 'ScholarshipsGate' }">
+                                Bolsas de Estudo
+                            </router-link>
+                        </li>
+
+                        <li>
+                            <router-link :to="{ name: 'CvGate' }">
+                                Criação de CV
+                            </router-link>
+                        </li>
+
+                        <li>
+                            <router-link :to="{ name: 'Universities' }">
                                 Cursos
-                            </a>
+                            </router-link>
                         </li>
 
                         <li>
-                            <a href="#">
-                                Exames
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="#">
+                            <router-link :to="{ name: 'Universities', query: { auth: '1' } }">
                                 Disciplinas
-                            </a>
+                            </router-link>
                         </li>
 
                     </ul>
@@ -198,7 +191,12 @@
 
     color: #ffffff;
 
-    padding: 60px 0 25px;
+    padding: 26px 0 12px;
+
+}
+
+.public-footer .row {
+    --bs-gutter-y: 0.75rem;
 
 }
 
@@ -211,17 +209,19 @@
 
     align-items: center;
 
-    gap: 12px;
+    gap: 9px;
 
-    margin-bottom: 18px;
+    margin-bottom: 9px;
 
 }
 
+.footer-logo { display: block; width: 132px; height: 74px; object-fit: contain; flex: 0 0 auto; border-radius: 6px; }
+
 .footer-icon {
 
-    width: 45px;
+    width: 36px;
 
-    height: 45px;
+    height: 36px;
 
     display: flex;
 
@@ -229,11 +229,13 @@
 
     justify-content: center;
 
-    border-radius: 12px;
+    border-radius: 10px;
 
-    background: #0d6efd;
+    background: #fff4e9;
 
-    font-size: 21px;
+    color: #e78335;
+
+    font-size: 17px;
 
 }
 
@@ -243,11 +245,15 @@
 
     font-weight: 800;
 
+    font-size: 1rem;
+
 }
 
 .footer-brand small {
 
     color: #98a2b3;
+
+    font-size: 0.72rem;
 
 }
 
@@ -258,7 +264,11 @@
 
     color: #98a2b3;
 
-    line-height: 1.8;
+    line-height: 1.45;
+
+    font-size: 0.84rem;
+
+    margin-bottom: 0;
 
     max-width: 430px;
 
@@ -271,7 +281,9 @@
 
     font-weight: 700;
 
-    margin-bottom: 20px;
+    margin-bottom: 10px;
+
+    font-size: 0.88rem;
 
 }
 
@@ -290,7 +302,9 @@
 
 .public-footer li {
 
-    margin-bottom: 11px;
+    margin-bottom: 6px;
+
+    font-size: 0.84rem;
 
 }
 
@@ -317,19 +331,21 @@
 
     display: flex;
 
-    gap: 12px;
+    gap: 9px;
 
     align-items: flex-start;
 
-    margin-bottom: 15px;
+    margin-bottom: 8px;
 
     color: #98a2b3;
+
+    font-size: 0.84rem;
 
 }
 
 .contact-item i {
 
-    color: #0d6efd;
+    color: #e78335;
 
 }
 
@@ -340,7 +356,7 @@
 
     border-color: rgba(255,255,255,0.1);
 
-    margin: 35px 0 20px;
+    margin: 16px 0 10px;
 
 }
 
@@ -350,11 +366,11 @@
 
     justify-content: space-between;
 
-    gap: 20px;
+    gap: 10px;
 
     color: #667085;
 
-    font-size: 13px;
+    font-size: 11px;
 
 }
 

@@ -1,7 +1,69 @@
 <script setup>
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import api from "../../services/api.js";
+import PublicAuthModal from "../../components/public/PublicAuthModal.vue";
+import { useClientAuthStore } from "../../stores/clientAuthStore.js";
+
+import img1 from "../../assets/1.jpeg";
+import img2 from "../../assets/2.jpeg";
+import img3 from "../../assets/3.jpeg";
+import img4 from "../../assets/4.jpeg";
+import img6 from "../../assets/6.jpeg";
+import img7 from "../../assets/7.jpeg";
 
 const router = useRouter();
+const authStore = useClientAuthStore();
+
+const authOpen = ref(false);
+
+const stats = ref({ universities: 0, faculties: 0, courses: 0, subjects: 0, exams: 0 });
+const promos = ref([]);
+const activeVideo = ref(null);
+
+const youtubeId = (url) => {
+    const match = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return match ? match[1] : "";
+};
+
+const videoThumbnail = (video) =>
+    video.thumbnail_url || (youtubeId(video.video_url) ? `https://img.youtube.com/vi/${youtubeId(video.video_url)}/hqdefault.jpg` : "");
+
+const activeEmbed = computed(() => (activeVideo.value ? youtubeId(activeVideo.value.video_url) : ""));
+
+const loadPublicData = async () => {
+    try {
+        const [statsResponse, promosResponse] = await Promise.all([
+            api.get("/public/stats"),
+            api.get("/promo-videos/published")
+        ]);
+        stats.value = statsResponse.data;
+        promos.value = promosResponse.data.videos || [];
+    } catch (error) {
+        console.error("Erro ao carregar dados públicos:", error);
+    }
+};
+
+const openExams = () => {
+    if (authStore.isAuthenticated) {
+        router.push({ name: "ClientExams" });
+        return;
+    }
+
+    authOpen.value = true;
+};
+
+const goAfterAuth = () => {
+    authOpen.value = false;
+    router.push({ name: "ClientExams" });
+};
+
+const scrollToPromos = () => document.getElementById("promo-videos")?.scrollIntoView({ behavior: "smooth" });
+
+const openVideo = (video) => { activeVideo.value = video; document.body.style.overflow = "hidden"; };
+const closeVideo = () => { activeVideo.value = null; document.body.style.overflow = ""; };
+
+onMounted(loadPublicData);
 
 
 const goToRegister = () => {
@@ -73,6 +135,18 @@ const goToAssistant = () => {
                         data-bs-slide-to="2"
                     ></button>
 
+                    <button
+                        type="button"
+                        data-bs-target="#homeCarousel"
+                        data-bs-slide-to="3"
+                    ></button>
+
+                    <button
+                        type="button"
+                        data-bs-target="#homeCarousel"
+                        data-bs-slide-to="4"
+                    ></button>
+
                 </div>
 
 
@@ -86,7 +160,7 @@ const goToAssistant = () => {
                     <div class="carousel-item active">
 
                         <img
-                            src="https://images.pexels.com/photos/29229896/pexels-photo-29229896.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            :src="img1"
                             class="hero-image"
                             alt="Estudantes universitários"
                         >
@@ -151,7 +225,7 @@ const goToAssistant = () => {
                     <div class="carousel-item">
 
                         <img
-                            src="https://images.pexels.com/photos/7683704/pexels-photo-7683704.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            :src="img2"
                             class="hero-image"
                             alt="Grupo de estudantes estudando"
                         >
@@ -214,7 +288,7 @@ const goToAssistant = () => {
                     <div class="carousel-item">
 
                         <img
-                            src="https://images.pexels.com/photos/7972544/pexels-photo-7972544.jpeg?auto=compress&cs=tinysrgb&w=1800"
+                            :src="img3"
                             class="hero-image"
                             alt="Estudantes no campus universitário"
                         >
@@ -251,6 +325,126 @@ const goToAssistant = () => {
                                             @click="goToUniversities"
                                         >
                                             Explorar agora
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- SLIDE 4 -->
+
+                    <div class="carousel-item">
+
+                        <img
+                            :src="img6"
+                            class="hero-image"
+                            alt="Estudantes a estudar em conjunto no campus"
+                        >
+
+                        <div class="hero-overlay"></div>
+
+                        <div class="hero-content">
+
+                            <div class="container">
+
+                                <div class="hero-text">
+
+                                    <span class="hero-badge">
+                                        <i class="bi bi-people-fill me-1"></i>
+                                        Preparação em conjunto
+                                    </span>
+
+                                    <h1>
+                                        Estude com quem
+                                        partilha o mesmo
+                                        <span>objetivo.</span>
+                                    </h1>
+
+                                    <p>
+                                        Organize a preparação por disciplina
+                                        e tópico e acompanhe a sua evolução,
+                                        passo a passo.
+                                    </p>
+
+                                    <div class="hero-buttons">
+
+                                        <button
+                                            class="btn btn-primary btn-lg"
+                                            @click="goToRegister"
+                                        >
+                                            <i class="bi bi-person-plus me-2"></i>
+                                            Criar conta
+                                        </button>
+
+                                        <button
+                                            class="btn btn-light btn-lg"
+                                            @click="openExams"
+                                        >
+                                            Ver exames
+                                            <i class="bi bi-arrow-right ms-2"></i>
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- SLIDE 5 -->
+
+                    <div class="carousel-item">
+
+                        <img
+                            :src="img7"
+                            class="hero-image"
+                            alt="Estudantes a estudar ao ar livre em Maputo"
+                        >
+
+                        <div class="hero-overlay"></div>
+
+                        <div class="hero-content">
+
+                            <div class="container">
+
+                                <div class="hero-text">
+
+                                    <span class="hero-badge">
+                                        <i class="bi bi-mortarboard-fill me-1"></i>
+                                        Do estudo à conquista
+                                    </span>
+
+                                    <h1>
+                                        A informação certa
+                                        leva-o mais
+                                        <span>longe.</span>
+                                    </h1>
+
+                                    <p>
+                                        Universidades, cursos e exames
+                                        resolvidos reunidos num só lugar,
+                                        para decidir com confiança.
+                                    </p>
+
+                                    <div class="hero-buttons">
+
+                                        <button
+                                            class="btn btn-primary btn-lg"
+                                            @click="goToUniversities"
+                                        >
+                                            Explorar universidades
+                                            <i class="bi bi-arrow-right ms-2"></i>
                                         </button>
 
                                     </div>
@@ -351,6 +545,10 @@ const goToAssistant = () => {
                                 as oportunidades académicas disponíveis.
                             </p>
 
+                            <span class="feature-count">
+                                {{ stats.universities }} universidade{{ stats.universities === 1 ? "" : "s" }}
+                            </span>
+
                         </div>
 
                     </div>
@@ -375,6 +573,10 @@ const goToAssistant = () => {
                                 de formação disponíveis.
                             </p>
 
+                            <span class="feature-count">
+                                {{ stats.courses }} curso{{ stats.courses === 1 ? "" : "s" }}
+                            </span>
+
                         </div>
 
                     </div>
@@ -382,7 +584,7 @@ const goToAssistant = () => {
 
                     <div class="col-md-6 col-lg-3">
 
-                        <div class="feature-card">
+                        <button type="button" class="feature-card feature-card-video" @click="openExams">
 
                             <div class="feature-icon orange">
 
@@ -399,31 +601,94 @@ const goToAssistant = () => {
                                 questões organizadas por disciplina.
                             </p>
 
-                        </div>
+                            <span class="feature-count">
+                                {{ stats.exams }} exame{{ stats.exams === 1 ? "" : "s" }}
+                                <i class="bi bi-arrow-right"></i>
+                            </span>
+
+                        </button>
 
                     </div>
 
 
                     <div class="col-md-6 col-lg-3">
 
-                        <div class="feature-card">
+                        <button type="button" class="feature-card feature-card-video" @click="scrollToPromos">
 
                             <div class="feature-icon green">
 
-                                <i class="bi bi-robot"></i>
+                                <i class="bi bi-play-btn"></i>
 
                             </div>
 
                             <h4>
-                                Assistente Online
+                                Demonstrações
                             </h4>
 
                             <p>
-                                Obtenha ajuda para encontrar
-                                informação sobre a plataforma.
+                                Veja em poucos minutos como funciona
+                                um exame e a plataforma por dentro.
                             </p>
 
-                        </div>
+                            <span class="feature-count">
+                                {{ promos.length ? `${promos.length} vídeo${promos.length === 1 ? "" : "s"}` : "Vídeos em breve" }}
+                            </span>
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ================================================= -->
+        <!-- MINI VÍDEOS PROMOCIONAIS -->
+        <!-- ================================================= -->
+
+        <section v-if="promos.length" id="promo-videos" class="promo-section">
+
+            <div class="container">
+
+                <div class="section-heading">
+
+                    <span>
+                        VEJA COMO FUNCIONA
+                    </span>
+
+                    <h2>
+                        A plataforma em poucos minutos.
+                    </h2>
+
+                    <p>
+                        Demonstrações curtas do exame, dos painéis e de tudo
+                        o que pode fazer na ADMISSÃO MZ.
+                    </p>
+
+                </div>
+
+                <div class="row g-4">
+
+                    <div v-for="video in promos" :key="video.id" class="col-md-6 col-lg-4">
+
+                        <button type="button" class="promo-card" @click="openVideo(video)">
+
+                            <span class="promo-thumb" :style="videoThumbnail(video) ? { backgroundImage: `url('${videoThumbnail(video)}')` } : {}">
+                                <span class="promo-play"><i class="bi bi-play-fill"></i></span>
+                                <span class="promo-duration">
+                                    {{ Math.floor(video.duration_seconds / 60) }}:{{ String(video.duration_seconds % 60).padStart(2, "0") }}
+                                </span>
+                            </span>
+
+                            <span class="promo-body">
+                                <strong>{{ video.title }}</strong>
+                                <small>{{ video.description || "Demonstração ADMISSÃO MZ" }}</small>
+                            </span>
+
+                        </button>
 
                     </div>
 
@@ -450,8 +715,8 @@ const goToAssistant = () => {
                         <div class="about-image-wrapper">
 
                             <img
-                                src="https://images.pexels.com/photos/7972313/pexels-photo-7972313.jpeg?auto=compress&cs=tinysrgb&w=1400"
-                                alt="Estudantes"
+                                :src="img4"
+                                alt="Estudantes graduados"
                             >
 
                             <div class="experience-card">
@@ -708,6 +973,38 @@ const goToAssistant = () => {
 
         </section>
 
+        <div v-if="activeVideo" class="promo-modal" role="dialog" aria-modal="true" @click.self="closeVideo">
+            <div class="promo-modal-card">
+                <button type="button" class="promo-modal-close" aria-label="Fechar vídeo" @click="closeVideo">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+
+                <div class="promo-modal-player">
+                    <iframe
+                        v-if="activeEmbed"
+                        :src="`https://www.youtube.com/embed/${activeEmbed}?autoplay=1`"
+                        title="Vídeo promocional"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen
+                    ></iframe>
+                    <video v-else :src="activeVideo.video_url" controls autoplay></video>
+                </div>
+
+                <div class="promo-modal-body">
+                    <h3>{{ activeVideo.title }}</h3>
+                    <p>{{ activeVideo.description }}</p>
+                </div>
+            </div>
+        </div>
+
+        <PublicAuthModal
+            :open="authOpen"
+            title="Entre para praticar os exames"
+            message="Crie a sua conta gratuita para aceder aos exames, gabaritos e resultados."
+            @close="authOpen = false"
+            @authenticated="goAfterAuth"
+        />
+
     </div>
 
 </template>
@@ -878,7 +1175,7 @@ const goToAssistant = () => {
 .section-heading span,
 .section-label {
 
-    color: #0d6efd;
+    color: #2d607e;
 
     font-size: 13px;
 
@@ -965,9 +1262,9 @@ const goToAssistant = () => {
 
 .feature-icon.blue {
 
-    background: #e8f1ff;
+    background: #eaf4f8;
 
-    color: #0d6efd;
+    color: #2d607e;
 
 }
 
@@ -975,13 +1272,13 @@ const goToAssistant = () => {
 
     background: #f0eaff;
 
-    color: #6f42c1;
+    color: #319c8e;
 
 }
 
 .feature-icon.orange {
 
-    background: #fff0df;
+    background: #eaf4f8;
 
     color: #fd7e14;
 
@@ -1008,6 +1305,320 @@ const goToAssistant = () => {
     line-height: 1.7;
 
     margin: 0;
+
+}
+
+.feature-count {
+
+    display: inline-flex;
+
+    align-items: center;
+
+    gap: 5px;
+
+    margin-top: 14px;
+
+    padding: 4px 10px;
+
+    border-radius: 999px;
+
+    color: #1d5f57;
+
+    background: #e9f7f3;
+
+    font-size: 0.7rem;
+
+    font-weight: 750;
+
+}
+
+.feature-count-button {
+
+    border: 0;
+
+}
+
+.feature-card-video {
+
+    display: block;
+
+    width: 100%;
+
+    text-align: left;
+
+    cursor: pointer;
+
+}
+
+.promo-section {
+
+    padding: 90px 0;
+
+    background: #f8fafc;
+
+}
+
+.promo-card {
+
+    display: block;
+
+    width: 100%;
+
+    height: 100%;
+
+    overflow: hidden;
+
+    padding: 0;
+
+    border: 1px solid #e6edf2;
+
+    border-radius: 16px;
+
+    background: #fff;
+
+    text-align: left;
+
+    box-shadow: 0 10px 30px rgba(16,24,40,0.06);
+
+    transition: 0.22s ease;
+
+}
+
+.promo-card:hover {
+
+    transform: translateY(-5px);
+
+    box-shadow: 0 18px 40px rgba(16,24,40,0.12);
+
+}
+
+.promo-thumb {
+
+    position: relative;
+
+    display: block;
+
+    aspect-ratio: 16 / 9;
+
+    background: linear-gradient(135deg, #173653, #319c8e);
+
+    background-size: cover;
+
+    background-position: center;
+
+}
+
+.promo-thumb::after {
+
+    position: absolute;
+
+    inset: 0;
+
+    background: rgba(10, 26, 40, 0.18);
+
+    content: "";
+
+}
+
+.promo-play {
+
+    position: absolute;
+
+    top: 50%;
+
+    left: 50%;
+
+    z-index: 1;
+
+    display: grid;
+
+    width: 54px;
+
+    height: 54px;
+
+    place-items: center;
+
+    border-radius: 50%;
+
+    color: #173653;
+
+    background: rgba(255, 255, 255, 0.94);
+
+    font-size: 1.4rem;
+
+    transform: translate(-50%, -50%);
+
+}
+
+.promo-duration {
+
+    position: absolute;
+
+    right: 10px;
+
+    bottom: 10px;
+
+    z-index: 1;
+
+    padding: 2px 7px;
+
+    border-radius: 6px;
+
+    color: #fff;
+
+    background: rgba(0, 0, 0, 0.62);
+
+    font-size: 0.68rem;
+
+    font-weight: 700;
+
+}
+
+.promo-body {
+
+    display: block;
+
+    padding: 16px 18px 18px;
+
+}
+
+.promo-body strong {
+
+    display: block;
+
+    color: #173653;
+
+    font-size: 0.96rem;
+
+    font-weight: 750;
+
+}
+
+.promo-body small {
+
+    display: block;
+
+    margin-top: 4px;
+
+    color: #6c8294;
+
+    font-size: 0.78rem;
+
+    line-height: 1.5;
+
+}
+
+.promo-modal {
+
+    position: fixed;
+
+    inset: 0;
+
+    z-index: 3000;
+
+    display: grid;
+
+    place-items: center;
+
+    padding: 20px;
+
+    background: rgba(7, 24, 40, 0.72);
+
+    backdrop-filter: blur(5px);
+
+}
+
+.promo-modal-card {
+
+    position: relative;
+
+    width: 100%;
+
+    max-width: 860px;
+
+    overflow: hidden;
+
+    border-radius: 18px;
+
+    background: #fff;
+
+}
+
+.promo-modal-close {
+
+    position: absolute;
+
+    top: 10px;
+
+    right: 10px;
+
+    z-index: 2;
+
+    display: grid;
+
+    width: 34px;
+
+    height: 34px;
+
+    place-items: center;
+
+    border: 0;
+
+    border-radius: 50%;
+
+    color: #173653;
+
+    background: rgba(255, 255, 255, 0.92);
+
+}
+
+.promo-modal-player {
+
+    aspect-ratio: 16 / 9;
+
+    background: #071828;
+
+}
+
+.promo-modal-player iframe,
+
+.promo-modal-player video {
+
+    display: block;
+
+    width: 100%;
+
+    height: 100%;
+
+    border: 0;
+
+}
+
+.promo-modal-body {
+
+    padding: 16px 20px 20px;
+
+}
+
+.promo-modal-body h3 {
+
+    margin-bottom: 4px;
+
+    color: #173653;
+
+    font-size: 1.1rem;
+
+    font-weight: 750;
+
+}
+
+.promo-modal-body p {
+
+    margin: 0;
+
+    color: #6c8294;
+
+    font-size: 0.84rem;
 
 }
 
@@ -1081,7 +1692,7 @@ const goToAssistant = () => {
 
 .experience-card strong {
 
-    color: #0d6efd;
+    color: #2d607e;
 
 }
 
@@ -1163,7 +1774,7 @@ const goToAssistant = () => {
 
     font-size: 30px;
 
-    color: #0d6efd;
+    color: #2d607e;
 
     margin-bottom: 20px;
 
@@ -1195,8 +1806,8 @@ const goToAssistant = () => {
     background:
         linear-gradient(
             135deg,
-            #0d6efd,
-            #084298
+            #2d607e,
+            #234d68
         );
 
 }

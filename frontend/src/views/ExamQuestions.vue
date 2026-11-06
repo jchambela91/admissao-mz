@@ -23,6 +23,11 @@ const loadingQuestions = ref(false);
 const saving = ref(false);
 const validatingPublication = ref(false);
 
+const importExamFile = ref(null);
+const importAnswerFile = ref(null);
+const importing = ref(false);
+const importReport = ref(null);
+
 const error = ref("");
 const success = ref("");
 
@@ -266,6 +271,72 @@ const validateAnswersAndPublish = async () => {
         error.value = err.response?.data?.message || "Não foi possível validar e publicar o exame.";
     } finally {
         validatingPublication.value = false;
+    }
+};
+
+// =====================================================
+// ENUNCIADO + GABARITO NUM SÓ PASSO
+// =====================================================
+
+const onImportExamFile = (event) => {
+    importExamFile.value = event.target.files?.[0] || null;
+};
+
+const onImportAnswerFile = (event) => {
+    importAnswerFile.value = event.target.files?.[0] || null;
+};
+
+const resetImportInputs = () => {
+    ["import-exam-file", "import-answer-file"].forEach((id) => {
+        const input = document.getElementById(id);
+
+        if (input) input.value = "";
+    });
+
+    importExamFile.value = null;
+    importAnswerFile.value = null;
+};
+
+const importWithAnswers = async () => {
+    clearMessages();
+    importReport.value = null;
+
+    if (!importExamFile.value && !importAnswerFile.value) {
+        error.value = "Selecione o enunciado e o gabarito para carregar.";
+        return;
+    }
+
+    importing.value = true;
+
+    try {
+        const form = new FormData();
+
+        if (importExamFile.value) {
+            form.append("exam", importExamFile.value);
+        }
+
+        if (importAnswerFile.value) {
+            form.append("answer_key", importAnswerFile.value);
+        }
+
+        const response = await api.post(
+            `/exams/${examId}/import-with-answers`,
+            form,
+            { timeout: 240000 }
+        );
+
+        importReport.value = response.data.report || null;
+        success.value = response.data.message || "Exame processado.";
+
+        resetImportInputs();
+
+        await loadAll();
+    } catch (err) {
+        error.value =
+            err.response?.data?.message ||
+            "Não foi possível processar os ficheiros enviados.";
+    } finally {
+        importing.value = false;
     }
 };
 
@@ -767,6 +838,93 @@ onMounted(() => {
 
         </div>
 
+        <!-- ========================================= -->
+        <!-- CARREGAR ENUNCIADO + GABARITO -->
+        <!-- ========================================= -->
+
+        <section class="import-card">
+            <div class="import-heading">
+                <div>
+                    <span class="import-eyebrow">Carregamento automático</span>
+                    <h3>Enunciado + gabarito</h3>
+                    <p>
+                        Envie o PDF do exame de um lado e o PDF do gabarito do outro.
+                        O sistema extrai as questões, aplica as respostas, grava e publica.
+                    </p>
+                </div>
+                <span class="import-badge">1 passo</span>
+            </div>
+
+            <div class="import-grid">
+                <label class="import-field" for="import-exam-file">
+                    <span class="import-field-title">
+                        <i class="bi bi-file-earmark-text"></i>
+                        Enunciado do exame
+                    </span>
+                    <input
+                        id="import-exam-file"
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        :disabled="importing"
+                        @change="onImportExamFile"
+                    />
+                    <small>{{ importExamFile ? importExamFile.name : 'PDF com as questões do exame' }}</small>
+                </label>
+
+                <label class="import-field" for="import-answer-file">
+                    <span class="import-field-title">
+                        <i class="bi bi-check2-square"></i>
+                        Gabarito de respostas
+                    </span>
+                    <input
+                        id="import-answer-file"
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        :disabled="importing"
+                        @change="onImportAnswerFile"
+                    />
+                    <small>{{ importAnswerFile ? importAnswerFile.name : 'PDF com as respostas correctas' }}</small>
+                </label>
+            </div>
+
+            <div class="import-footer">
+                <small v-if="importReport" class="import-report">
+                    {{ importReport.extraidas }} extraídas ·
+                    {{ importReport.respostas }} respostas aplicadas ·
+                    {{ importReport.aprovadas }} aprovadas
+                    <template v-if="importReport.sem_gabarito">
+                        · {{ importReport.sem_gabarito }} sem gabarito
+                    </template>
+                    · {{ importReport.publicado ? 'publicado' : 'em revisão' }}
+                </small>
+                <small v-else>
+                    Pode enviar só o gabarito para corrigir um exame que já tem questões.
+                </small>
+
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    :disabled="importing"
+                    @click="importWithAnswers"
+                >
+                    <span
+                        v-if="importing"
+                        class="spinner-border spinner-border-sm me-2"
+                    ></span>
+                    <i v-else class="bi bi-cloud-arrow-up me-2"></i>
+                    {{ importing ? 'A processar...' : 'Carregar, corrigir e publicar' }}
+                </button>
+            </div>
+
+            <p
+                v-if="importReport?.avisos?.length"
+                class="import-warning"
+            >
+                <i class="bi bi-info-circle me-2"></i>
+                {{ importReport.avisos.join(' ') }}
+            </p>
+        </section>
+
         <!-- GABARITO PARA VALIDAR EXAME EM REVISÃO -->
         <section
             v-if="answerQuestions.length && exam?.status !== 'published'"
@@ -1216,14 +1374,14 @@ onMounted(() => {
 }
 
 .back-button:hover {
-    color: #0d6efd;
+    color: #2d607e;
 }
 
 .eyebrow {
     display: flex;
     align-items: center;
     gap: 7px;
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.76rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -1297,7 +1455,7 @@ onMounted(() => {
 }
 
 .answer-review-eyebrow {
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -1323,9 +1481,129 @@ onMounted(() => {
     padding: 7px 11px;
     border-radius: 999px;
     background: #eef5ff;
-    color: #175cd3;
+    color: #3b7898;
     font-size: 0.76rem;
     font-weight: 700;
+}
+
+/* =========================================
+   CARREGAR ENUNCIADO + GABARITO
+========================================= */
+
+.import-card {
+    margin: 0 0 24px;
+    padding: 20px 22px;
+    border: 1px solid #e4eaf1;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.045);
+}
+
+.import-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #edf0f3;
+}
+
+.import-eyebrow {
+    color: #2d607e;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.import-heading h3 {
+    margin: 3px 0;
+    color: #182230;
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.import-heading p {
+    margin: 0;
+    max-width: 620px;
+    color: #697586;
+    font-size: 0.82rem;
+}
+
+.import-badge {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: #eef5ff;
+    color: #3b7898;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.import-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    padding: 18px 0;
+}
+
+.import-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px dashed #cfd8e3;
+    border-radius: 12px;
+    background: #f8fafc;
+    cursor: pointer;
+}
+
+.import-field-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #182230;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.import-field input {
+    font-size: 0.8rem;
+}
+
+.import-field small {
+    color: #697586;
+    font-size: 0.74rem;
+    overflow-wrap: anywhere;
+}
+
+.import-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #edf0f3;
+}
+
+.import-footer small {
+    margin: 0;
+    color: #697586;
+    font-size: 0.82rem;
+}
+
+.import-report {
+    color: #1f6f4a !important;
+    font-weight: 600;
+}
+
+.import-warning {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fff7e8;
+    color: #8a5b12;
+    font-size: 0.78rem;
 }
 
 .answer-question-list {
@@ -1362,7 +1640,7 @@ onMounted(() => {
     justify-content: center;
     border-radius: 9px;
     background: #eef5ff;
-    color: #175cd3;
+    color: #3b7898;
     font-size: 0.78rem;
     font-weight: 800;
 }
@@ -1413,7 +1691,7 @@ onMounted(() => {
     min-width: 58px;
     border-radius: 17px;
     background: #eaf2ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1422,7 +1700,7 @@ onMounted(() => {
 
 .exam-type {
     display: block;
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.73rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -1495,7 +1773,7 @@ onMounted(() => {
     height: 42px;
     border-radius: 12px;
     background: #eaf2ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1533,7 +1811,7 @@ onMounted(() => {
 .form-control:focus,
 .form-select:focus {
     border-color: #86b7fe;
-    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.1);
+    box-shadow: 0 0 0 0.2rem rgba(45, 96, 126, 0.1);
 }
 
 /* =========================================
@@ -1580,7 +1858,7 @@ onMounted(() => {
     height: 40px;
     border-radius: 12px;
     background: #eef5ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;

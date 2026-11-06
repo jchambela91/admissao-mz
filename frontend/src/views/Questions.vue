@@ -2171,7 +2171,7 @@ onMounted(async () => {
 
 .form-control:focus,
 .form-select:focus {
-    box-shadow: 0 0 0 0.15rem rgba(13, 110, 253, 0.15);
+    box-shadow: 0 0 0 0.15rem rgba(45, 96, 126, 0.15);
 }
 
 .form-check-input {

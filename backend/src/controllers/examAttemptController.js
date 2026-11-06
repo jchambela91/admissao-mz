@@ -58,6 +58,54 @@ class ExamAttemptController {
 
 
     // =====================================================
+    // CANCEL ATTEMPT
+    // =====================================================
+
+    async cancel(req, res) {
+
+        try {
+
+            const attempt =
+                await ExamAttemptService.cancel(
+
+                    req.params.id,
+
+                    req.client.id
+
+                );
+
+
+            return res.json({
+
+                success: true,
+
+                message:
+                    "Exame cancelado com sucesso.",
+
+                attempt
+
+            });
+
+
+        } catch (error) {
+
+            return res
+                .status(400)
+                .json({
+
+                    success: false,
+
+                    message:
+                        error.message
+
+                });
+
+        }
+
+    }
+
+
+    // =====================================================
     // SHOW ATTEMPT
     // =====================================================
 

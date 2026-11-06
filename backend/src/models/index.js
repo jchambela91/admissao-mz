@@ -1,6 +1,9 @@
 import sequelize from "../config/database.js";
 import User from "./User.js"
+import AdminSession from "./AdminSession.js";
 import Client from "./Client.js";
+import ClientLoginCode from "./ClientLoginCode.js";
+import Recommendation from "./Recommendation.js";
 import Account from "./Account.js";
 import Transaction from "./Transaction.js";
 import Role from "./Role.js";
@@ -24,6 +27,15 @@ import Edital from "./Edital.js";
 import ContactMessage from "./ContactMessage.js";
 import StudyMaterial from "./StudyMaterial.js";
 import StudentProgress from "./StudentProgress.js";
+import SubscriptionPlan from "./SubscriptionPlan.js";
+import SubscriptionPayment from "./SubscriptionPayment.js";
+import MpesaTransaction from "./MpesaTransaction.js";
+import PanelSetting from "./PanelSetting.js";
+import PanelAccess from "./PanelAccess.js";
+import Scholarship from "./Scholarship.js";
+import ScholarshipApplication from "./ScholarshipApplication.js";
+import CvProfile from "./CvProfile.js";
+import PromoVideo from "./PromoVideo.js";
 
 Role.hasMany(User, {
     foreignKey: "role_id",
@@ -33,6 +45,17 @@ Role.hasMany(User, {
 User.belongsTo(Role, {
     foreignKey: "role_id",
     as: "role",
+});
+
+// Sessões administrativas revogáveis (ver adminSessionService).
+User.hasMany(AdminSession, {
+    foreignKey: "user_id",
+    as: "sessions"
+});
+
+AdminSession.belongsTo(User, {
+    foreignKey: "user_id",
+    as: "user"
 });
 
 Account.hasMany(Transaction,{
@@ -52,6 +75,17 @@ Client.hasMany(Transaction,{
         as: "transactions"
     }
 );
+
+Client.hasMany(SubscriptionPayment, { foreignKey: "client_id", as: "subscriptionPayments" });
+SubscriptionPayment.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+SubscriptionPlan.hasMany(SubscriptionPayment, { foreignKey: "plan_id", as: "payments" });
+SubscriptionPayment.belongsTo(SubscriptionPlan, { foreignKey: "plan_id", as: "plan" });
+SubscriptionPayment.hasOne(MpesaTransaction, { foreignKey: "subscription_payment_id", as: "mpesaTransaction" });
+MpesaTransaction.belongsTo(SubscriptionPayment, { foreignKey: "subscription_payment_id", as: "subscriptionPayment" });
+Client.hasMany(MpesaTransaction, { foreignKey: "client_id", as: "mpesaTransactions" });
+MpesaTransaction.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+SubscriptionPayment.hasOne(Transaction, { foreignKey: "subscription_payment_id", as: "accountingTransaction" });
+Transaction.belongsTo(SubscriptionPayment, { foreignKey: "subscription_payment_id", as: "subscriptionPayment" });
 
 
 Transaction.belongsTo(Client,{
@@ -604,7 +638,33 @@ StudentProgress.belongsTo(
     }
 );
 
-export {sequelize,User,Role,Client,Account,Transaction,University, Faculty,
+// ======================================================
+// PAINÉIS PAGOS: BOLSAS DE ESTUDO E CV
+// ======================================================
+
+Client.hasMany(PanelAccess, { foreignKey: "client_id", as: "panelAccesses" });
+PanelAccess.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+
+Scholarship.hasMany(ScholarshipApplication, { foreignKey: "scholarship_id", as: "applications" });
+ScholarshipApplication.belongsTo(Scholarship, { foreignKey: "scholarship_id", as: "scholarship" });
+
+Client.hasMany(ScholarshipApplication, { foreignKey: "client_id", as: "scholarshipApplications" });
+ScholarshipApplication.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+
+Client.hasOne(CvProfile, { foreignKey: "client_id", as: "cvProfile" });
+CvProfile.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+
+// ======================================================
+// RECOMENDAÇÕES -> CLIENT
+// ======================================================
+
+Client.hasMany(Recommendation, { foreignKey: "client_id", as: "recommendations" });
+Recommendation.belongsTo(Client, { foreignKey: "client_id", as: "referrer" });
+
+Recommendation.belongsTo(Client, { foreignKey: "recommended_client_id", as: "recommendedClient" });
+
+export {sequelize,User,Role,AdminSession,Client,ClientLoginCode,Account,Transaction,SubscriptionPlan,SubscriptionPayment,MpesaTransaction,University, Faculty,
     Course,Subject,CourseSubject,Topic,Question,QuestionOption,Exam,ExamDocument
-    ,ExamExtractionJob,ExtractedQuestion,ExtractedQuestionOption,ExamQuestion,ExamAttempt,StudentAnswer,Edital,StudyMaterial,StudentProgress,ContactMessage}
+    ,ExamExtractionJob,ExtractedQuestion,ExtractedQuestionOption,ExamQuestion,ExamAttempt,StudentAnswer,Edital,StudyMaterial,StudentProgress,ContactMessage,
+    PanelSetting,PanelAccess,Scholarship,ScholarshipApplication,CvProfile,PromoVideo,Recommendation}
 

@@ -1,0 +1,295 @@
+:root {
+    --brand-primary: #2d607e;
+    --brand-primary-dark: #234d68;
+    --brand-primary-deep: #183b52;
+    --brand-primary-soft: #eaf4f8;
+    --brand-primary-border: #bdd8e5;
+    --brand-aqua: #58bfae;
+    --brand-aqua-dark: #319c8e;
+    --brand-aqua-soft: #e7f7f4;
+    --brand-orange: #e78335;
+    --brand-surface: #ffffff;
+    --brand-canvas: #f4f8fb;
+    --brand-text: #203b4d;
+    --brand-muted: #667b89;
+
+    --client-accent: var(--brand-primary);
+    --client-accent-dark: var(--brand-primary-dark);
+    --client-accent-soft: var(--brand-primary-soft);
+    --client-accent-border: var(--brand-primary-border);
+
+    --bs-primary: var(--brand-primary);
+    --bs-primary-rgb: 45, 96, 126;
+    --bs-success: var(--brand-aqua-dark);
+    --bs-success-rgb: 49, 156, 142;
+    --bs-body-bg: var(--brand-canvas);
+    --bs-body-color: var(--brand-text);
+    --bs-link-color: var(--brand-primary);
+    --bs-link-hover-color: var(--brand-primary-dark);
+}
+
+html {
+    color-scheme: light;
+    background: var(--brand-canvas);
+}
+
+body {
+    min-height: 100vh;
+    background: var(--brand-canvas);
+    color: var(--brand-text);
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#app {
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    margin: 0;
+    border: 0;
+    text-align: left;
+}
+
+a:not(.btn) {
+    color: var(--brand-primary);
+}
+
+a:not(.btn):hover {
+    color: var(--brand-primary-dark);
+}
+
+.btn-primary,
+.bg-primary {
+    color: #fff !important;
+    background-color: var(--brand-primary) !important;
+    border-color: var(--brand-primary) !important;
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+    color: #fff !important;
+    background-color: var(--brand-primary-dark) !important;
+    border-color: var(--brand-primary-dark) !important;
+}
+
+.btn-outline-primary {
+    color: var(--brand-primary) !important;
+    border-color: var(--brand-primary-border) !important;
+}
+
+.btn-outline-primary:hover,
+.btn-outline-primary:focus-visible {
+    color: var(--brand-primary-dark) !important;
+    background-color: var(--brand-primary-soft) !important;
+    border-color: var(--brand-primary) !important;
+}
+
+.text-primary,
+.spinner-border.text-primary {
+    color: var(--brand-primary) !important;
+}
+
+.bg-primary-subtle,
+.text-bg-primary {
+    color: var(--brand-primary-dark) !important;
+    background-color: var(--brand-primary-soft) !important;
+}
+
+.progress {
+    overflow: hidden;
+    background-color: #dfedf2;
+}
+
+.progress-bar {
+    background-color: var(--brand-aqua) !important;
+}
+
+.text-success,
+.link-success {
+    color: var(--brand-aqua-dark) !important;
+}
+
+.bg-success,
+.btn-success {
+    color: #fff !important;
+    background-color: var(--brand-aqua-dark) !important;
+    border-color: var(--brand-aqua-dark) !important;
+}
+
+.bg-success-subtle {
+    color: #257b70 !important;
+    background-color: var(--brand-aqua-soft) !important;
+}
+
+.bg-light {
+    background-color: var(--brand-canvas) !important;
+}
+
+.bg-dark {
+    background-color: var(--brand-primary-deep) !important;
+}
+
+.text-secondary {
+    color: var(--brand-muted) !important;
+}
+
+.card {
+    border-color: #e0e9ee;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(28, 65, 87, .055);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    border-color: #76c9bd;
+    box-shadow: 0 0 0 .2rem rgba(88, 191, 174, .18);
+}
+
+.form-check-input:checked {
+    background-color: var(--brand-aqua-dark);
+    border-color: var(--brand-aqua-dark);
+}
+
+.nav-pills .nav-link.active,
+.nav-pills .show > .nav-link {
+    color: #fff !important;
+    background: var(--brand-primary) !important;
+    box-shadow: 0 5px 14px rgba(45, 96, 126, .18);
+}
+
+/* Áreas administrativas */
+.admin-sidebar,
+aside.bg-dark {
+    background: var(--brand-primary-deep) !important;
+}
+
+aside.bg-dark .nav-link {
+    border-radius: 9px;
+    transition: background-color .18s ease, color .18s ease;
+}
+
+aside.bg-dark .nav-link:hover,
+aside.bg-dark .nav-link.router-link-active {
+    color: #fff !important;
+    background: rgba(255, 255, 255, .12);
+}
+
+/* Área do estudante: superfícies claras e heróis azul-claro como na referência */
+:where(.client-page, .client-dashboard, .course-page, .subject-page,
+    .client-exams-page, .client-result-page, .subscription-page,
+    .exam-page, .results-page, .auth-page) {
+    --client-accent: var(--brand-primary);
+    --client-accent-dark: var(--brand-primary-dark);
+    --client-accent-soft: var(--brand-primary-soft);
+    --client-accent-border: var(--brand-primary-border);
+    color: var(--brand-text);
+}
+
+:where(.client-dashboard, .client-exams-page, .course-page, .subject-page,
+    .client-result-page, .subscription-page, .exam-page, .results-page) {
+    background-color: var(--brand-canvas);
+}
+
+.client-exams-page .page-header,
+.client-dashboard .welcome-card,
+.course-page .course-hero,
+.subject-page .subject-hero {
+    color: var(--brand-primary-deep) !important;
+    background: linear-gradient(120deg, #e2f0f6 0%, #d6eaf3 100%) !important;
+    box-shadow: 0 12px 28px rgba(35, 77, 104, .10) !important;
+}
+
+.client-dashboard .welcome-text,
+.client-dashboard .welcome-badge {
+    color: var(--brand-primary-deep) !important;
+}
+
+.subscription-page .plan-card {
+    color: #fff !important;
+    background: linear-gradient(120deg, var(--brand-primary) 0%, var(--brand-primary-dark) 100%) !important;
+    box-shadow: 0 12px 28px rgba(35, 77, 104, .16) !important;
+}
+
+.client-dashboard .subscription-dashboard-card {
+    color: var(--brand-text) !important;
+    background: #fff !important;
+    box-shadow: 0 8px 24px rgba(25, 58, 81, .055) !important;
+}
+
+.exam-page .exam-header {
+    color: #fff !important;
+    background: linear-gradient(120deg, var(--brand-primary) 0%, var(--brand-primary-deep) 100%) !important;
+    box-shadow: 0 8px 22px rgba(35, 77, 104, .16) !important;
+}
+
+:where(.client-page, .client-dashboard, .course-page, .subject-page,
+    .client-exams-page, .client-result-page, .subscription-page,
+    .exam-page, .results-page) :is(.btn-primary, .bg-primary) {
+    color: #fff !important;
+    background-color: var(--brand-primary) !important;
+    border-color: var(--brand-primary) !important;
+}
+
+:where(.client-page, .client-dashboard, .course-page, .subject-page,
+    .client-exams-page, .client-result-page, .subscription-page,
+    .exam-page, .results-page) .btn-primary:hover {
+    background-color: var(--brand-primary-dark) !important;
+    border-color: var(--brand-primary-dark) !important;
+}
+
+:where(.client-page, .client-dashboard, .course-page, .subject-page,
+    .client-exams-page, .client-result-page, .subscription-page,
+    .exam-page, .results-page) .progress-bar {
+    background-color: var(--brand-aqua) !important;
+}
+
+.client-dashboard :is(.stat-card, .activity-card, .subscription-card),
+.client-exams-page .exam-card,
+.course-page .subject-card,
+.subject-page .topic-card {
+    border-color: #e0e9ee;
+    box-shadow: 0 5px 18px rgba(28, 65, 87, .055);
+}
+
+.client-dashboard :is(.stat-card, .activity-card, .subscription-card):hover,
+.client-exams-page .exam-card:hover,
+.course-page .subject-card:hover,
+.subject-page .topic-card:hover {
+    border-color: var(--brand-primary-border) !important;
+    box-shadow: 0 12px 26px rgba(35, 77, 104, .11);
+}
+
+.subscription-page .wallet-option:not(:disabled) {
+    border-color: var(--brand-primary-border) !important;
+    background: #f1f7fa !important;
+}
+
+/* Laranja reservado às marcas; os nomes continuam em azul académico. */
+.brand-icon {
+    color: var(--brand-orange) !important;
+    background: #fff4e9 !important;
+    border: 1px solid #f3c9a6;
+}
+
+.brand-icon .bi-mortarboard-fill,
+.footer-icon .bi-mortarboard-fill,
+.navbar-brand .bi-mortarboard-fill,
+.bi-mortarboard,
+.bi-mortarboard-fill {
+    color: var(--brand-orange) !important;
+}
+
+.public-footer .footer-icon {
+    color: var(--brand-orange) !important;
+    background: rgba(231, 131, 53, .15) !important;
+    border: 1px solid rgba(231, 131, 53, .28);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .card,
+    .btn,
+    .nav-link {
+        transition: color .18s ease, background-color .18s ease,
+            border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+}

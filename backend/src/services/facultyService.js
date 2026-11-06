@@ -45,6 +45,7 @@ class FacultyService {
             name: data.name,
             slug,
             description: data.description || null,
+            location: data.location?.trim() || null,
             status: data.status !== false
         });
 
@@ -118,6 +119,10 @@ class FacultyService {
         const payload = {
             name: data.name ?? faculty.name,
             description: data.description ?? faculty.description,
+            location:
+                data.location !== undefined
+                    ? (String(data.location).trim() || null)
+                    : faculty.location,
             status: data.status ?? faculty.status,
             university_id: data.university_id ?? faculty.university_id
         };

@@ -2,6 +2,8 @@
 
 import { computed, ref} from "vue";
 import {useRouter} from "vue-router";
+import api from "../services/api";
+import { clearAdminSession } from "../utils/adminSession.js";
 
 const router = useRouter();
 const showMenu = ref(false);
@@ -14,7 +16,7 @@ const toggleMenu = () => {showMenu.value = !showMenu.value;
 };
 
 
-const logout = () => {
+const logout = async () => {
     const confirmLogout = window.confirm(
             "Deseja realmente terminar a sessão?"
         );
@@ -22,16 +24,36 @@ const logout = () => {
         return;
     }
 
-
-    localStorage.removeItem(
-        "token"
-    );
-
-    localStorage.removeItem(
-        "user"
-    );
     showMenu.value = false;
-    router.push("admin/login");
+
+    // O token é preciso para o servidor saber qual sessão revogar.
+    const token = localStorage.getItem("token");
+
+    // Limpa já a UI e o relógio de inatividade.
+    clearAdminSession();
+
+    try {
+        if (token) {
+            /*
+             * Revogar em base de dados: sem isto o token continuaria
+             * válido até expirar, mesmo depois de "Sair".
+             */
+            await api.post(
+                "/auth/logout",
+                {},
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    },
+                    timeout: 5000
+                }
+            );
+        }
+    } catch (error) {
+        // Servidor indisponível: a sessão local já foi limpa.
+    }
+
+    router.replace("/admin/login");
 };
 
 </script>

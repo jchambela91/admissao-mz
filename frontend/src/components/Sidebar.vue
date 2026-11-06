@@ -1,9 +1,11 @@
+<script setup>
+import logoAdmissao from "../assets/logo-admissao.jpeg";
+</script>
+
 <template>
     <aside class="bg-dark text-white min-vh-100 p-3" style="width: 250px;">
         <div class="mb-4">
-            <h4 class="fw-bold">
-                Admissão Mz
-            </h4>
+            <img :src="logoAdmissao" alt="Admissão MZ" class="admin-sidebar-logo">
            
         </div>
 
@@ -110,6 +112,27 @@
             </li>
 
             <li class="nav-item">
+                <router-link to="/subscriptions" class="nav-link text-white">
+                    <i class="bi bi-credit-card me-2"></i>
+                    Subscrições e pagamentos
+                </router-link>
+            </li>
+
+            <li class="nav-item">
+                <router-link to="/scholarships" class="nav-link text-white">
+                    <i class="bi bi-award me-2"></i>
+                    Bolsas de estudo
+                </router-link>
+            </li>
+
+            <li class="nav-item">
+                <router-link to="/promos" class="nav-link text-white">
+                    <i class="bi bi-play-btn me-2"></i>
+                    Mini vídeos
+                </router-link>
+            </li>
+
+            <li class="nav-item">
                 <router-link to="/uploadPdf" class="nav-link text-white">
                     <i class="bi bi-file-earmark-arrow-up me-2"></i>
                     Documentos de exames
@@ -139,3 +162,7 @@
         </ul>
     </aside>
 </template>
+
+<style scoped>
+.admin-sidebar-logo { display: block; width: 190px; height: 102px; object-fit: contain; padding: 4px; border-radius: 8px; background: #fff; }
+</style>

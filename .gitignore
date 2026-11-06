@@ -1,3 +1,29 @@
 backend/node_modules/
 frontend/node_modules/
 backend/.env
+backend/.env.exemple
+backend/src/uploads
+backend/src/uploads/bulk/
+backend/src/uploads/editais/
+backend/src/uploads/exams/
+
+# Dependencias
+**/node_modules/
+
+# Variaveis de ambiente e credenciais
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs e ficheiros compilados
+*.log
+**/dist/
+**/coverage/
+
+# Documentos carregados e processados pela aplicacao
+
+
+
+# Ficheiros temporários de importação/verificação
+.scratch/
+backend/.scratch/

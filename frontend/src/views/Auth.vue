@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
         #e7edf2;
 
     border-top-color:
-        #0d6efd;
+        #2d607e;
 
     border-radius: 50%;
 
@@ -315,7 +315,7 @@ onBeforeUnmount(() => {
     background:
         linear-gradient(
             90deg,
-            #0d6efd,
+            #2d607e,
             #00bcd4
         );
 

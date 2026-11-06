@@ -66,6 +66,23 @@ const filteredExams = computed(() => {
     });
 });
 
+// Total do resultado do filtro actual (estado + pesquisa).
+const filterStats = computed(() => {
+    const list = filteredExams.value;
+
+    return {
+        exams: list.length,
+        questions: list.reduce(
+            (total, exam) =>
+                total + (Number(exam.total_questions) || 0),
+            0
+        )
+    };
+});
+
+const countByStatus = (status) =>
+    exams.value.filter((exam) => exam.status === status).length;
+
 // =====================================================
 // FUNÇÕES AUXILIARES
 // =====================================================
@@ -559,11 +576,21 @@ onMounted(() => {
                 class="form-select"
             >
                 <option value="">Todos os estados</option>
-                <option value="draft">Rascunho</option>
-                <option value="processing">Processando</option>
-                <option value="review">Em revisão</option>
-                <option value="published">Publicado</option>
-                <option value="failed">Falhou</option>
+                <option value="draft">
+                    Rascunho ({{ countByStatus("draft") }})
+                </option>
+                <option value="processing">
+                    Processando ({{ countByStatus("processing") }})
+                </option>
+                <option value="review">
+                    Em revisão ({{ countByStatus("review") }})
+                </option>
+                <option value="published">
+                    Publicado ({{ countByStatus("published") }})
+                </option>
+                <option value="failed">
+                    Falhou ({{ countByStatus("failed") }})
+                </option>
             </select>
         </div>
 
@@ -576,6 +603,19 @@ onMounted(() => {
             <i class="bi bi-x-lg me-1"></i>
             Limpar
         </button>
+
+        <div class="filter-total">
+            <span class="filter-total-number">
+                {{ filterStats.exams }}
+            </span>
+
+            <span class="filter-total-label">
+                {{ filterStats.exams === 1 ? "exame" : "exames" }}
+                no filtro
+            </span>
+
+            <small>{{ filterStats.questions }} questões</small>
+        </div>
 
     </div>
 
@@ -1235,6 +1275,37 @@ onMounted(() => {
 
 .clear-button {
     height: 38px;
+}
+
+.filter-total {
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    padding: 6px 14px;
+    border-radius: 12px;
+    background: #f4f8fc;
+    border: 1px solid #e2ebf4;
+    min-width: 150px;
+}
+
+.filter-total-number {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0d6efd;
+    line-height: 1;
+}
+
+.filter-total-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #495057;
+}
+
+.filter-total small {
+    font-size: 0.68rem;
+    color: #6c757d;
 }
 
 /* =========================================

@@ -77,21 +77,14 @@
             <!-- ============================================= -->
 
             <div class="exam-header">
-
                 <div class="container-fluid px-3 px-lg-4">
-
                     <div
                         class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2"
                     >
-
                         <div class="min-w-0">
-
                             <div class="small opacity-75">
-
                                 <i class="bi bi-mortarboard me-1"></i>
-
-                                {{ attempt.exam?.subject?.name }}
-                                ·
+                                {{ attempt.exam?.subject?.name }}                                ·
                                 {{ attempt.exam?.university?.name }}
 
                             </div>
@@ -172,96 +165,59 @@
 
                 <div class="row g-4">
 
-                    <!-- ======================== -->
-                    <!-- FOLHA DE RESPOSTAS       -->
-                    <!-- ======================== -->
-
-                    <div class="col-12 col-xl-3 order-2 order-xl-1">
-
-                        <div
-                            class="card border-0 shadow-sm sticky-lg-top"
-                            style="top: 96px;"
-                        >
-
-                            <div class="card-body">
-
-                                <h6 class="fw-bold mb-1">
-
-                                    <i
-                                        class="bi bi-grid-3x3-gap me-1"
-                                    ></i>
-
-                                    Folha de respostas
-
-                                </h6>
-
-                                <p class="small text-muted mb-3">
-
-                                    Clique num número para saltar
-                                    à questão.
-
-                                </p>
-
-
-                                <div class="question-grid">
-
-                                    <button
-                                        v-for="(
-                                            question,
-                                            index
-                                        ) in questions"
-                                        :key="question.id"
-                                        type="button"
-                                        class="question-number"
-                                        :class="{
-                                            answered:
-                                                isQuestionAnswered(
-                                                    question.id
-                                                )
-                                        }"
-                                        :title="
-                                            'Questão ' +
-                                            question.question_number
-                                        "
-                                        @click="
-                                            goToQuestion(index)
-                                        "
-                                    >
-
-                                        {{ question.question_number }}
-
-                                    </button>
-
+                    <!-- ENUNCIADO ORIGINAL EM PDF -->
+                    <div class="col-12 col-xl-7 order-1 order-xl-1">
+                        <section class="card border-0 shadow-sm document-card">
+                            <header class="document-card-header">
+                                <div>
+                                    <h6><i class="bi bi-file-earmark-pdf me-2"></i>Prova original</h6>
+                                    <small>{{ attempt.exam?.title || "Documento do exame" }}</small>
                                 </div>
+                                <span class="document-page-label" v-if="pdfPageCount">PDF · página {{ activePdfPage }} de {{ pdfPageCount }}</span>
+                            </header>
 
-
-                                <hr class="my-3">
-
-
-                                <div class="small text-muted">
-
-                                    <div
-                                        class="d-flex align-items-center gap-2 mb-1"
-                                    >
-                                        <span
-                                            class="legend answered"
-                                        ></span>
-                                        Respondida
-                                    </div>
-
-                                    <div
-                                        class="d-flex align-items-center gap-2"
-                                    >
-                                        <span class="legend"></span>
-                                        Por responder
-                                    </div>
-
-                                </div>
-
+                            <div v-if="documentLoading" class="document-placeholder">
+                                <span class="spinner-border spinner-border-sm text-primary me-2"></span>
+                                A carregar o enunciado...
                             </div>
-
-                        </div>
-
+                            <div v-else-if="pdfPageCount" ref="pdfViewportRef" class="pdf-pages-scroll" @scroll="handlePdfScroll">
+                                <section
+                                    v-for="page in pdfPages"
+                                    :key="page.number"
+                                    :data-pdf-page="page.number"
+                                    class="pdf-page-shell"
+                                    :style="{ width: `${page.width}px`, height: `${page.height}px` }"
+                                    :aria-label="`Página ${page.number} do enunciado`"
+                                >
+                                    <canvas :ref="element => setPdfCanvas(element, page.number)" class="pdf-page-canvas"></canvas>
+                                    <button
+                                        v-for="target in page.targets"
+                                        :key="`${target.questionId}-${target.optionId}`"
+                                        type="button"
+                                        class="pdf-answer-bubble"
+                                        :class="{
+                                            selected: selectedFor(target.question) === target.option.id,
+                                            current: activeQuestionIndex === target.questionIndex
+                                        }"
+                                        :style="{ left: `${target.x}px`, top: `${target.y}px` }"
+                                        :aria-label="`Questão ${target.questionNumber}, alternativa ${target.letter}`"
+                                        :title="`Questão ${target.questionNumber} · ${target.letter}`"
+                                        :aria-pressed="selectedFor(target.question) === target.option.id"
+                                        @click.stop="selectPdfOption(target)"
+                                    ></button>
+                                </section>
+                            </div>
+                            <div v-else class="document-placeholder document-unavailable">
+                                <i class="bi bi-file-earmark-x"></i>
+                                <strong>PDF indisponível</strong>
+                                <span>{{ documentError || "Este exame não tem um enunciado em PDF associado." }}</span>
+                                <button v-if="documentError" type="button" class="btn btn-sm btn-outline-primary" @click="loadExamDocument">Tentar novamente</button>
+                            </div>
+                            <div v-if="pdfPageCount" class="pdf-sync-caption" :class="{ 'pdf-sync-warning': !pdfOverlayReady }">
+                                <i :class="pdfOverlayReady ? 'bi bi-link-45deg' : 'bi bi-info-circle'"></i>
+                                {{ pdfOverlayMessage }}
+                            </div>
+                        </section>
                     </div>
 
 
@@ -269,160 +225,130 @@
                     <!-- QUESTÕES (EXAME TODO)    -->
                     <!-- ======================== -->
 
-                    <div class="col-12 col-xl-9 order-1 order-xl-2">
+                    <div class="col-12 col-xl-5 order-2 order-xl-2">
 
-                        <div class="d-flex flex-column gap-3">
+                        <div class="answers-column">
 
-                            <div
-                                v-for="(
-                                    question,
-                                    index
-                                ) in questions"
-                                :id="`question-${index}`"
-                                :key="question.id"
-                                class="card border-0 shadow-sm question-card"
-                            >
-
-                                <div class="card-body p-3 p-lg-4">
-
-                                    <!-- CABEÇALHO DA QUESTÃO -->
-
-                                    <div
-                                        class="d-flex justify-content-between align-items-start gap-3 mb-3"
-                                    >
-
-                                        <div
-                                            class="question-badge"
-                                        >
-
-                                            {{ question.question_number }}
-
-                                        </div>
-
-                                        <span
-                                            class="badge text-bg-light border ms-auto flex-shrink-0"
-                                        >
-                                            {{ question.marks }}
-                                            valor(es)
-                                        </span>
-
-                                    </div>
-
-
-                                    <!-- TÓPICO -->
-
-                                    <div
-                                        v-if="question.question?.topic"
-                                        class="small text-muted mb-2"
-                                    >
-
-                                        <i
-                                            class="bi bi-bookmark me-1"
-                                        ></i>
-
-                                        {{
-                                            question.question.topic
-                                                .name
-                                        }}
-
-                                    </div>
-
-
-                                    <!-- ENUNCIADO -->
-
-                                    <p class="question-statement">
-
-                                        {{
-                                            question.question
-                                                ?.statement
-                                        }}
-
-                                    </p>
-
-
-                                    <!-- IMAGEM -->
-
-                                    <div
-                                        v-if="question.question?.image"
-                                        class="mb-3 text-center"
-                                    >
-
-                                        <img
-                                            :src="
-                                                getImageUrl(
-                                                    question.question
-                                                        .image
-                                                )
-                                            "
-                                            class="img-fluid rounded"
-                                            alt="Imagem da questão"
-                                        >
-
-                                    </div>
-
-
-                                    <!-- ALTERNATIVAS (CHECKBOX) -->
-
-                                    <div class="options-list">
-
-                                        <label
-                                            v-for="option in question
-                                                .question?.options"
-                                            :key="option.id"
-                                            class="option-row"
-                                            :class="{
-                                                selected:
-                                                    selectedFor(
-                                                        question
-                                                    ) ===
-                                                    option.id
-                                            }"
-                                        >
-
-                                            <input
-                                                type="checkbox"
-                                                class="option-checkbox"
-                                                :checked="
-                                                    selectedFor(
-                                                        question
-                                                    ) ===
-                                                    option.id
-                                                "
-                                                @change="
-                                                    selectOption(
-                                                        question,
-                                                        option
-                                                    )
-                                                "
-                                            >
-
-
-                                            <span
-                                                class="option-letter"
-                                            >
-                                                {{
-                                                    option.option_letter
-                                                }}
-                                            </span>
-
-
-                                            <span
-                                                class="option-text"
-                                            >
-                                                {{
-                                                    option.option_text
-                                                }}
-                                            </span>
-
-                                        </label>
-
-                                    </div>
-
+                        <section class="card border-0 shadow-sm answer-sheet-card mb-3">
+                            <header class="answer-sheet-header">
+                                <div>
+                                    <h6><i class="bi bi-grid-3x3-gap me-2"></i>Questões</h6>
+                                    <small>Clique num número para acompanhar a questão no PDF.</small>
                                 </div>
-
+                                <span class="answer-count">{{ answeredCount }}/{{ questions.length }} respondidas</span>
+                            </header>
+                            <div class="card-body p-3">
+                                <div class="question-grid">
+                                    <button
+                                        v-for="(question, index) in questions"
+                                        :key="question.id"
+                                        type="button"
+                                        class="question-number"
+                                        :class="{ answered: isQuestionAnswered(question.id), current: activeQuestionIndex === index }"
+                                        :title="`Questão ${displayQuestionNumber(index)}`"
+                                        @click="goToQuestion(index)"
+                                    >{{ displayQuestionNumber(index) }}</button>
+                                </div>
+                                <div class="answer-legend">
+                                    <span><i class="legend current"></i> Actual</span>
+                                    <span><i class="legend answered"></i> Respondida</span>
+                                    <span><i class="legend"></i> Não respondida</span>
+                                </div>
                             </div>
+                        </section>
 
-                        </div>
+                        <section class="card border-0 shadow-sm quick-nav-card mb-3">
+                            <header><i class="bi bi-bookmark me-2"></i>Navegação rápida</header>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-outline-primary btn-sm flex-fill" type="button" :disabled="activeQuestionIndex <= 0" @click="goToQuestion(activeQuestionIndex - 1)">
+                                    <i class="bi bi-chevron-left"></i> Questão anterior
+                                </button>
+                                <button class="btn btn-outline-primary btn-sm flex-fill" type="button" :disabled="activeQuestionIndex >= questions.length - 1" @click="goToQuestion(activeQuestionIndex + 1)">
+                                    Questão seguinte <i class="bi bi-chevron-right"></i>
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="card border-0 shadow-sm sync-info-card mb-3">
+                            <div class="sync-info-heading"><i class="bi bi-info-circle-fill me-2"></i>Informação</div>
+                            <div class="sync-info-body">
+                                <i class="bi bi-link-45deg"></i>
+                                <div>
+                                    <strong>{{ syncEnabled ? 'Sincronização activa' : 'Sincronização pausada' }}</strong>
+                                    <small>{{ pdfOverlayReady ? 'Ao seleccionar uma resposta ou navegar pelas questões, os dois painéis acompanham a mesma questão.' : 'Não foi possível alinhar automaticamente todas as alternativas. Pode usar as bolinhas detectadas e completar as restantes abaixo.' }}</small>
+                                </div>
+                                <button class="sync-toggle" :class="{ enabled: syncEnabled }" type="button" role="switch" :aria-checked="syncEnabled" aria-label="Activar sincronização" @click="syncEnabled = !syncEnabled"><span></span></button>
+                            </div>
+                        </section>
+
+                        <section
+                            v-if="activeQuestionPassage"
+                            class="card border-0 shadow-sm passage-card mb-3"
+                        >
+                            <header class="passage-header">
+                                <div>
+                                    <h6><i class="bi bi-file-text me-2"></i>Texto de apoio</h6>
+                                    <small>Texto a que se refere esta questão. Pode continuar a folhear o enunciado no PDF.</small>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    :aria-expanded="passageOpen ? 'true' : 'false'"
+                                    aria-controls="passage-body"
+                                    @click="passageOpen = !passageOpen"
+                                >
+                                    {{ passageOpen ? 'Recolher' : 'Abrir' }}
+                                    <i class="bi ms-1" :class="passageOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                                </button>
+                            </header>
+                            <div
+                                v-show="passageOpen"
+                                id="passage-body"
+                                class="passage-body"
+                            >
+                                <p
+                                    v-for="(paragraph, index) in activeQuestionPassageParagraphs"
+                                    :key="index"
+                                >{{ paragraph }}</p>
+                            </div>
+                        </section>
+
+                        <section v-if="activeQuestion" class="card border-0 shadow-sm answer-options-card mb-3">
+                            <header class="answer-options-header">
+                                <div>
+                                    <h6><i class="bi bi-ui-radios me-2"></i>Questão {{ displayQuestionNumber(activeQuestionIndex) }}</h6>
+                                    <small>Escolha uma alternativa. As bolinhas no PDF ficam marcadas da mesma forma.</small>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    :disabled="!hasPreviousQuestion"
+                                    aria-label="Questão anterior"
+                                    @click="goToQuestion(activeQuestionIndex - 1)"
+                                ><i class="bi bi-chevron-left"></i></button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    :disabled="!hasNextQuestion"
+                                    aria-label="Questão seguinte"
+                                    @click="goToQuestion(activeQuestionIndex + 1)"
+                                ><i class="bi bi-chevron-right"></i></button>
+                            </header>
+                            <div class="answer-options-list">
+                                <button
+                                    v-for="option in activeQuestionOptions"
+                                    :key="option.id"
+                                    type="button"
+                                    class="answer-option"
+                                    :class="{ selected: selectedFor(activeQuestion) === option.id }"
+                                    :aria-pressed="selectedFor(activeQuestion) === option.id"
+                                    @click="selectOption(activeQuestion, option)"
+                                >
+                                    <span class="answer-option-letter">{{ option.option_letter }}</span>
+                                    <span class="answer-option-text">{{ option.option_text || "(sem texto)" }}</span>
+                                </button>
+                            </div>
+                        </section>
 
 
                         <!-- ======================== -->
@@ -478,7 +404,7 @@
 
                                 <button
                                     type="button"
-                                    class="btn btn-success btn-lg px-4"
+                                    class="btn btn-success btn-sm px-3 submit-exam-button"
                                     :disabled="
                                         submitting || saving
                                     "
@@ -500,6 +426,8 @@
                                 </button>
 
                             </div>
+
+                        </div>
 
                         </div>
 
@@ -585,7 +513,9 @@
 
 import {
     ref,
+    shallowRef,
     computed,
+    nextTick,
     onMounted,
     onBeforeUnmount
 } from "vue";
@@ -596,6 +526,12 @@ import {
 } from "vue-router";
 
 import api from "../../services/api.js";
+import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import {detectAlternativeGroups,detectQuestionAnchors,buildDocumentTargets
+} from "../../utils/pdfAlternatives.js";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 
 const route =
@@ -609,46 +545,60 @@ const router =
 // STATE
 // ======================================================
 
-const attempt =
-    ref(null);
+const attempt = ref(null);
+const questions = ref([]);
+const activeQuestionIndex = ref(0);
 
-const questions =
-    ref([]);
+// Alguns exames têm questões em falta (rejeitadas na
+// extracção). Nesses casos as bolinhas usam numeração
+// seguida, para não saltar números.
+const numberingContiguous = computed(() =>
+    questions.value.every(
+        (question, index) =>
+            Number(question.question_number) === index + 1
+    )
+);
 
-const answers =
-    ref({});
+const displayQuestionNumber = (index) => {
+    const question = questions.value[index];
 
-const remainingSeconds =
-    ref(0);
+    if (!question) return index + 1;
 
-const loading =
-    ref(true);
-
-const error =
-    ref("");
-
-const saving =
-    ref(false);
-
-const saveError =
-    ref("");
-
-const submitting =
-    ref(false);
-
-const submitted =
-    ref(false);
-
-let timerInterval =
-    null;
+    return numberingContiguous.value
+        ? Number(question.question_number)
+        : index + 1;
+};
+const pdfViewportRef = ref(null);
+const pdfPages = shallowRef([]);
+const pdfPageCount = ref(0);
+const activePdfPage = ref(1);
+const syncEnabled = ref(true);
+const answers = ref({});
+const remainingSeconds = ref(0);
+const loading = ref(true);
+const error = ref("");
+const documentLoading = ref(false);
+const documentError =  ref("");
+const saving = ref(false);
+const saveError = ref("");
+const submitting = ref(false);
+const submitted = ref(false);
+let timerInterval = null;
+const pdfCanvasRefs = new Map();
+let pdfLoadingTask = null;
+let pdfDocumentInstance = null;
+let pdfAlternativeGroupsByPage = null;
+let pdfResizeObserver = null;
+let pdfResizeTimer = null;
+let pdfRenderActive = false;
+let pdfRenderPending = false;
 
 
 // ======================================================
 // ATTEMPT ID
 // ======================================================
 
-const attemptId =
-    route.params.attemptId;
+const attemptId = route.params.attemptId;
 
 
 // ======================================================
@@ -679,6 +629,78 @@ const unansweredCount =
     });
 
 
+const pdfOverlayTargets = computed(() =>
+    pdfPages.value.flatMap(page => page.targets || [])
+);
+
+const pdfOverlayCount = computed(() => pdfOverlayTargets.value.length);
+
+const questionHasCompletePdfOverlay = (question) => {
+    const options = question.question?.options || [];
+    const mapped = new Set(
+        pdfOverlayTargets.value
+            .filter(target => target.questionId === question.id)
+            .map(target => target.optionId)
+    );
+    return options.length > 0 && options.every(option => mapped.has(option.id));
+};
+
+const pdfOverlayReady = computed(() =>
+    questions.value.length > 0 && questions.value.every(questionHasCompletePdfOverlay)
+);
+
+const questionsWithOverlay = computed(() => {
+    const mapped = new Set(
+        pdfOverlayTargets.value.map(target => target.questionId)
+    );
+
+    return questions.value.filter(question => mapped.has(question.id)).length;
+});
+
+const pdfOverlayMessage = computed(() => {
+    if (pdfOverlayReady.value) {
+        return "Alternativas detectadas no PDF e sincronizadas com as respostas.";
+    }
+    if (questionsWithOverlay.value < questions.value.length) {
+        return `Alternativas localizadas no PDF em ${questionsWithOverlay.value} de ${questions.value.length} questões; as restantes respondem-se no painel de respostas.`;
+    }
+    return `Alternativas localizadas em todas as questões (${pdfOverlayCount.value} posições); algumas sem a letra completa no PDF.`;
+});
+
+const activeQuestion = computed(
+    () => questions.value[activeQuestionIndex.value] || null
+);
+
+const activeQuestionOptions = computed(
+    () => activeQuestion.value?.question?.options || []
+);
+
+// Texto de apoio da questão (compreensão de texto). Fica
+// guardado na ligação exame↔questão e é mostrado antes das
+// alternativas, para não obrigar o aluno a procurá-lo na
+// digitalização do enunciado.
+const passageOpen = ref(true);
+
+const activeQuestionPassage = computed(
+    () => (activeQuestion.value?.passage || "").trim()
+);
+
+const activeQuestionPassageParagraphs = computed(
+    () => activeQuestionPassage.value
+        .split(/\n\s*\n/)
+        .map(paragraph => paragraph.trim())
+        .filter(Boolean)
+);
+
+const hasPreviousQuestion = computed(
+    () => activeQuestionIndex.value > 0
+);
+
+const hasNextQuestion = computed(
+    () => activeQuestionIndex.value < questions.value.length - 1
+);
+
+
 const selectedFor =
     (question) => {
 
@@ -690,23 +712,11 @@ const selectedFor =
     };
 
 
-const formattedTime =
-    computed(() => {
-
-        const total =
-            Math.max(
-                remainingSeconds.value,
-                0
-            );
-
-        const hours =
-            Math.floor(total / 3600);
-
-        const minutes =
-            Math.floor((total % 3600) / 60);
-
-        const seconds =
-            total % 60;
+const formattedTime = computed(() => {
+        const total = Math.max(remainingSeconds.value,0);
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const seconds = total % 60;
 
         const parts =
             hours > 0
@@ -740,7 +750,222 @@ const loadAttempt =
             response.data?.data ||
             response.data;
 
+            console.log("DADOS DA TENTATIVA:", attempt.value);
+
+console.log("DATA DE EXPIRAÇÃO:", attempt.value?.expires_at);
+
+console.log(
+    "DATA INTERPRETADA:",
+    new Date(attempt.value?.expires_at).toString()
+);
+
+console.log(
+    "DATA ACTUAL DO COMPUTADOR:",
+    new Date().toString()
+);
+console.log(
+    "RESPOSTA COMPLETA DA API:",
+    JSON.stringify(response.data, null, 2)
+);
+
     };
+
+
+const loadExamDocument =
+    async () => {
+
+        const examId =
+            attempt.value?.exam?.id ||
+            attempt.value?.exam_id;
+
+        if (!examId) {
+            documentError.value =
+                "Não foi possível identificar o exame associado a esta tentativa.";
+            return;
+        }
+
+        documentLoading.value = true;
+        documentError.value = "";
+        pdfPageCount.value = 0;
+        pdfDocumentInstance = null;
+
+        try {
+            const response = await api.get(
+                `/exams/${examId}/document`,
+                { responseType: "blob" }
+            );
+
+            if (pdfLoadingTask) {
+                await pdfLoadingTask.destroy();
+            }
+
+            pdfPages.value = [];
+            pdfCanvasRefs.clear();
+            pdfAlternativeGroupsByPage = null;
+            const bytes = new Uint8Array(await response.data.arrayBuffer());
+            pdfLoadingTask = pdfjsLib.getDocument({ data: bytes });
+            pdfDocumentInstance = await pdfLoadingTask.promise;
+            pdfPageCount.value = pdfDocumentInstance.numPages;
+
+            // O elemento de scroll do PDF só existe depois de sair do
+            // estado "A carregar". Esconder o placeholder primeiro evita
+            // que renderPdfPages termine sem desenhar as páginas.
+            documentLoading.value = false;
+            await nextTick();
+            await renderPdfPages();
+
+            if (pdfResizeObserver) {
+                pdfResizeObserver.disconnect();
+            }
+            if (pdfViewportRef.value && window.ResizeObserver) {
+                pdfResizeObserver = new ResizeObserver(schedulePdfRerender);
+                pdfResizeObserver.observe(pdfViewportRef.value);
+            }
+        } catch (err) {
+            console.error("Erro ao carregar PDF do exame:", err);
+            pdfPageCount.value = 0;
+            documentError.value =
+                (typeof err.response?.data?.message === "string" && err.response.data.message) ||
+                "Não foi possível abrir o enunciado PDF deste exame.";
+        } finally {
+            documentLoading.value = false;
+        }
+    };
+
+
+const setPdfCanvas = (element, pageNumber) => {
+    if (element) pdfCanvasRefs.set(pageNumber, element);
+    else pdfCanvasRefs.delete(pageNumber);
+};
+
+
+const renderPdfPages = async () => {
+    if (!pdfDocumentInstance || !pdfViewportRef.value) return;
+    if (pdfRenderActive) {
+        pdfRenderPending = true;
+        return;
+    }
+
+    pdfRenderActive = true;
+    try {
+        const container = pdfViewportRef.value;
+        const width = Math.max(320, container.clientWidth - 24);
+        const pageData = [];
+
+        // Detecta as alternativas uma única vez por documento, usando escala 1.
+        // Assim, pequenas mudanças de largura/resolução não alteram a ordem
+        // dos textos nem fazem os alvos desaparecerem no ResizeObserver.
+        if (
+            !pdfAlternativeGroupsByPage ||
+            pdfAlternativeGroupsByPage.length !== pdfDocumentInstance.numPages
+        ) {
+            pdfAlternativeGroupsByPage = [];
+
+            for (
+                let pageNumber = 1;
+                pageNumber <= pdfDocumentInstance.numPages;
+                pageNumber += 1
+            ) {
+                const page = await pdfDocumentInstance.getPage(pageNumber);
+                const baseViewport = page.getViewport({ scale: 1 });
+                const textContent = await page.getTextContent();
+                pdfAlternativeGroupsByPage.push({
+                    groups: detectAlternativeGroups(
+                        textContent.items,
+                        baseViewport,
+                        pdfjsLib.Util
+                    ),
+                    anchors: detectQuestionAnchors(
+                        textContent.items,
+                        baseViewport,
+                        pdfjsLib.Util,
+                        questions.value.map(
+                            question => Number(question.question_number)
+                        )
+                    )
+                });
+            }
+        }
+
+        const questionGroupsByPage = pdfAlternativeGroupsByPage.map(page => page.groups);
+
+        for (let pageNumber = 1; pageNumber <= pdfDocumentInstance.numPages; pageNumber += 1) {
+            const page = await pdfDocumentInstance.getPage(pageNumber);
+            const baseViewport = page.getViewport({ scale: 1 });
+            const scaleFactor = width / baseViewport.width;
+            const viewport = page.getViewport({ scale: scaleFactor });
+
+            pageData.push({
+                number: pageNumber,
+                width: viewport.width,
+                height: viewport.height,
+                page,
+                viewport,
+                scaleFactor,
+                anchors: pdfAlternativeGroupsByPage[pageNumber - 1].anchors,
+                targets: []
+            });
+        }
+
+    // Posiciona cada grupo detectado usando o número impresso no PDF.
+    // Cada questão recebe no máximo um grupo; grupos sem número
+    // reconhecido acima são ignorados, sem desalinhar as questões
+    // seguintes.
+        const placed = buildDocumentTargets({
+            pages: pageData.map((page, index) => ({
+                pageNumber: page.number,
+                pageWidth: page.width,
+                scaleFactor: page.scaleFactor,
+                groups: questionGroupsByPage[index],
+                anchors: page.anchors
+            })),
+            questions: questions.value
+        });
+
+        pageData.forEach((page, index) => {
+            page.targets = placed[index]?.targets || [];
+        });
+
+        pdfPages.value = pageData;
+        await nextTick();
+
+        const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+        for (const pageDataItem of pageData) {
+            const canvas = pdfCanvasRefs.get(pageDataItem.number);
+            if (!canvas) continue;
+
+            canvas.width = Math.floor(pageDataItem.width * outputScale);
+            canvas.height = Math.floor(pageDataItem.height * outputScale);
+            canvas.style.width = `${pageDataItem.width}px`;
+            canvas.style.height = `${pageDataItem.height}px`;
+
+            const context = canvas.getContext("2d", { alpha: false });
+            await pageDataItem.page.render({
+                canvasContext: context,
+                viewport: pageDataItem.viewport,
+                transform: outputScale === 1 ? null : [outputScale, 0, 0, outputScale, 0, 0]
+            }).promise;
+        }
+
+        activePdfPage.value = 1;
+    } catch (err) {
+        console.error("Erro ao desenhar as páginas do PDF:", err);
+        documentError.value = "Não foi possível desenhar este PDF no painel.";
+    } finally {
+        pdfRenderActive = false;
+        if (pdfRenderPending) {
+            pdfRenderPending = false;
+            await nextTick();
+            renderPdfPages();
+        }
+    }
+};
+
+
+const schedulePdfRerender = () => {
+    clearTimeout(pdfResizeTimer);
+    pdfResizeTimer = setTimeout(renderPdfPages, 180);
+};
 
 
 const loadQuestions =
@@ -802,12 +1027,9 @@ const loadAnswers =
 
 const calculateRemainingTime =
     () => {
-
-        if (!attempt.value?.expires_at) {
-
+        if (!attempt.value?.expires_at){
             remainingSeconds.value = 0;
             return;
-
         }
 
         const expiresAt =
@@ -834,21 +1056,17 @@ const calculateRemainingTime =
     };
 
 
-const startTimer =
-    () => {
+const startTimer = () =>{
 
         calculateRemainingTime();
-
         if (timerInterval) {
             clearInterval(timerInterval);
         }
-
         timerInterval =
             setInterval(
                 calculateRemainingTime,
                 1000
             );
-
     };
 
 
@@ -914,7 +1132,7 @@ const selectOption =
 
         try {
 
-            await api.post(
+            const response = await api.post(
                 `/student-answers/${attemptId}/answer`,
                 {
                     exam_question_id:
@@ -924,6 +1142,12 @@ const selectOption =
                         option.id
                 }
             );
+
+            if (response.data?.auto_cancelled) {
+                stopTimer();
+                window.alert(response.data.message || "O limite desta tentativa foi atingido.");
+                router.replace({ name: "ClientDashboard" });
+            }
 
         } catch (err) {
 
@@ -964,22 +1188,64 @@ const isQuestionAnswered =
 
 const goToQuestion =
     (index) => {
-
-        const element =
-            document.getElementById(
-                `question-${index}`
-            );
-
-        if (element) {
-
-            element.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
-            });
-
-        }
-
+        if (index < 0 || index >= questions.value.length) return;
+        activeQuestionIndex.value = index;
+        scrollPdfToQuestion(index);
     };
+
+
+const scrollPdfToQuestion = (index) => {
+    const container = pdfViewportRef.value;
+    const target = pdfOverlayTargets.value.find(item => item.questionIndex === index && item.letter === "A")
+        || pdfOverlayTargets.value.find(item => item.questionIndex === index);
+    if (!container || !target) return;
+
+    const pageElement = container.querySelector(`[data-pdf-page="${target.pageNumber}"]`);
+    if (!pageElement) return;
+
+    activePdfPage.value = target.pageNumber;
+    container.scrollTo({
+        top: pageElement.offsetTop + target.y - 90,
+        behavior: "smooth"
+    });
+};
+
+
+const handlePdfScroll = () => {
+    const container = pdfViewportRef.value;
+    if (!container || !pdfOverlayTargets.value.length) return;
+
+    const anchor = container.scrollTop + Math.min(150, container.clientHeight * 0.28);
+    const visiblePage = pdfPages.value
+        .map(page => ({
+            page,
+            element: container.querySelector(`[data-pdf-page="${page.number}"]`)
+        }))
+        .filter(item => item.element)
+        .reduce((closest, item) => {
+            const top = item.element.offsetTop;
+            const bottom = top + item.element.offsetHeight;
+            const distance = anchor < top ? top - anchor : anchor > bottom ? anchor - bottom : 0;
+            return !closest || distance < closest.distance ? { ...item, distance } : closest;
+        }, null);
+
+    if (!visiblePage?.page.targets.length) return;
+    const nearestTarget = visiblePage.page.targets.reduce((closest, target) => {
+        const distance = Math.abs(visiblePage.element.offsetTop + target.y - anchor);
+        return !closest || distance < closest.distance ? { target, distance } : closest;
+    }, null)?.target;
+
+    if (!nearestTarget) return;
+    activePdfPage.value = nearestTarget.pageNumber;
+    if (syncEnabled.value) activeQuestionIndex.value = nearestTarget.questionIndex;
+};
+
+
+const selectPdfOption = (target) => {
+    activeQuestionIndex.value = target.questionIndex;
+    activePdfPage.value = target.pageNumber;
+    selectOption(target.question, target.option);
+};
 
 
 // ======================================================
@@ -1106,31 +1372,6 @@ const submitExam =
 // HELPERS
 // ======================================================
 
-const getImageUrl =
-    (image) => {
-
-        if (!image) {
-            return "";
-        }
-
-        if (
-            image.startsWith("http://") ||
-            image.startsWith("https://")
-        ) {
-
-            return image;
-
-        }
-
-        const uploadUrl =
-            import.meta.env.VITE_UPLOAD_URL ||
-            "http://localhost:3000/uploads";
-
-        return `${uploadUrl}/${image}`;
-
-    };
-
-
 const goBack =
     () => {
 
@@ -1162,10 +1403,13 @@ const initialize =
 
             await loadAttempt();
 
-            await loadQuestions();
 
-            await loadAnswers();
-
+            /*
+             * Verificar o estado antes de pedir as questões. Se a
+             * tentativa já terminou, o endpoint de questões devolve
+             * erro e a página ficava sem alternativas. Nesse caso
+             * seguimos directamente para o resultado.
+             */
 
             if (
                 attempt.value?.status !==
@@ -1187,6 +1431,12 @@ const initialize =
 
             }
 
+
+            await loadQuestions();
+
+            await loadAnswers();
+
+            loadExamDocument();
 
             startTimer();
 
@@ -1213,7 +1463,12 @@ const initialize =
 
 onMounted(initialize);
 
-onBeforeUnmount(stopTimer);
+onBeforeUnmount(() => {
+    stopTimer();
+    pdfResizeObserver?.disconnect();
+    clearTimeout(pdfResizeTimer);
+    pdfLoadingTask?.destroy();
+});
 
 </script>
 
@@ -1227,7 +1482,7 @@ onBeforeUnmount(stopTimer);
 .exam-page {
 
     background:
-        linear-gradient(180deg, #eef4ff 0%, #f8f9fb 320px);
+        linear-gradient(180deg, #eaf4f8 0%, #fffaf5 320px);
 
     min-height: 100vh;
 
@@ -1247,7 +1502,7 @@ onBeforeUnmount(stopTimer);
     z-index: 1030;
 
     background:
-        linear-gradient(135deg, #1d3557 0%, #2a5298 100%);
+        linear-gradient(135deg, #2d607e 0%, #234d68 100%);
 
     color: #ffffff;
 
@@ -1335,17 +1590,369 @@ onBeforeUnmount(stopTimer);
 
 
 /* ===================================================== */
+/* ENUNCIADO PDF + FOLHA DE RESPOSTAS                     */
+/* ===================================================== */
+
+.document-card {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 108px);
+    overflow: hidden;
+    border-radius: 12px;
+    max-height: calc(100vh - 108px);
+}
+
+.answers-column {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    max-height: calc(100vh - 108px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.document-card-header,
+.answer-sheet-header {
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: #fff;
+    border-bottom: 1px solid #e6edf2;
+}
+
+.document-card-header h6,
+.answer-sheet-header h6 {
+    margin: 0;
+    color: #173653;
+    font-size: .9rem;
+    font-weight: 700;
+}
+
+.document-card-header small,
+.answer-sheet-header small {
+    display: block;
+    max-width: 300px;
+    margin-top: 3px;
+    overflow: hidden;
+    color: #708397;
+    font-size: .7rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.document-page-label,
+.answer-count {
+    flex-shrink: 0;
+    color: #54718a;
+    font-size: .68rem;
+}
+
+.pdf-pages-scroll {
+    position: relative;
+    flex: 1 1 0;
+    height: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 10px;
+    background: #e8eef2;
+    scrollbar-width: thin;
+    scrollbar-color: #9cafbd #e8eef2;
+}
+
+.pdf-page-shell {
+    position: relative;
+    margin: 0 auto 14px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(24, 48, 68, .18);
+}
+
+.pdf-page-canvas { display: block; }
+
+.pdf-answer-bubble {
+    position: absolute;
+    z-index: 2;
+    width: 19px;
+    height: 19px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 2px solid #657886;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .92);
+    cursor: pointer;
+    transition: transform .12s ease, background .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+
+.pdf-answer-bubble::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.pdf-answer-bubble:hover { transform: scale(1.14); border-color: #1687b0; }
+.pdf-answer-bubble.current { box-shadow: 0 0 0 3px rgba(22, 135, 176, .2); }
+.pdf-answer-bubble.selected { border-color: #1185b5; background: #1185b5; }
+.pdf-answer-bubble.selected::after { background: #fff; }
+
+.pdf-sync-caption {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 12px;
+    color: #167653;
+    background: #eff9f4;
+    font-size: .68rem;
+}
+
+.pdf-sync-warning { color: #8a6500; background: #fff8df; }
+
+.document-placeholder {
+    min-height: 520px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px;
+    color: #61778c;
+    background: #f1f6f9;
+    font-size: .86rem;
+    text-align: center;
+}
+
+.document-unavailable {
+    flex-direction: column;
+    gap: 9px;
+}
+
+.document-unavailable > i {
+    color: #8aa1b3;
+    font-size: 2rem;
+}
+
+.document-unavailable strong {
+    color: #264860;
+}
+
+.answer-sheet-card {
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-radius: 12px;
+}
+
+.submit-card {
+    flex: 0 0 auto;
+}
+
+.submit-exam-button {
+    min-width: 142px;
+    white-space: nowrap;
+}
+
+.answer-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 11px;
+    color: #6c8194;
+    font-size: .68rem;
+}
+
+.answer-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend.current { background: #1687b0; border-color: #1687b0; }
+
+.quick-nav-card,
+.sync-info-card {
+    padding: 12px;
+    border-radius: 11px;
+}
+
+.quick-nav-card > header,
+.sync-info-heading {
+    margin-bottom: 10px;
+    color: #193c55;
+    font-size: .78rem;
+    font-weight: 700;
+}
+
+.quick-nav-card .btn { font-size: .68rem; }
+
+.sync-info-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    color: #2680a7;
+}
+
+.sync-info-body > i { font-size: 1rem; }
+.sync-info-body strong { display: block; color: #26465c; font-size: .72rem; }
+.sync-info-body small { display: block; margin-top: 3px; color: #718294; font-size: .65rem; line-height: 1.4; }
+
+.sync-toggle {
+    flex: 0 0 auto;
+    width: 31px;
+    height: 18px;
+    margin-left: auto;
+    padding: 2px;
+    border: 0;
+    border-radius: 20px;
+    background: #adb9c2;
+}
+
+.sync-toggle span { display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .16s ease; }
+.sync-toggle.enabled { background: #159b6b; }
+.sync-toggle.enabled span { transform: translateX(13px); }
+
+/* ===================================================== */
+/* ALTERNATIVAS DA QUESTÃO ACTUAL                         */
+/* ===================================================== */
+
+/* ===================================================== */
+/* TEXTO DE APOIO (compreensão de texto)                 */
+/* ===================================================== */
+
+.passage-card {
+    padding: 12px;
+    border-radius: 11px;
+    border-left: 3px solid #0d6efd;
+}
+
+.passage-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.passage-header > div { flex: 1 1 auto; min-width: 0; }
+
+.passage-header h6 {
+    margin: 0;
+    color: #173653;
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+.passage-header small {
+    display: block;
+    margin-top: 3px;
+    color: #708397;
+    font-size: .68rem;
+    line-height: 1.4;
+}
+
+.passage-body {
+    max-height: 42vh;
+    padding-right: 4px;
+    overflow-y: auto;
+    color: #33475a;
+    font-size: .74rem;
+    line-height: 1.6;
+}
+
+.passage-body p { margin-bottom: 9px; }
+
+.passage-body p:last-child { margin-bottom: 0; }
+
+.answer-options-card { padding: 12px; border-radius: 11px; }
+
+.answer-options-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.answer-options-header > div { flex: 1 1 auto; min-width: 0; }
+.answer-options-header h6 { margin: 0; color: #193c55; font-size: .82rem; font-weight: 700; }
+.answer-options-header small { display: block; margin-top: 3px; color: #718294; font-size: .64rem; line-height: 1.4; }
+
+.answer-options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.answer-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1.5px solid #dee2e6;
+    border-radius: 10px;
+    background: #ffffff;
+    text-align: left;
+    transition: all .15s ease;
+}
+
+.answer-option:hover { border-color: #86b7fe; background: #f4f9ff; }
+
+.answer-option.selected {
+    border-color: #0d6efd;
+    background: #eaf3ff;
+    box-shadow: 0 0 0 2px rgba(13, 110, 253, .14);
+}
+
+.answer-option-letter {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid #ced4da;
+    border-radius: 50%;
+    color: #173653;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.answer-option.selected .answer-option-letter {
+    border-color: #0d6efd;
+    background: #0d6efd;
+    color: #ffffff;
+}
+
+.answer-option-text {
+    min-width: 0;
+    color: #2f4557;
+    font-size: .72rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+/* ===================================================== */
 /* QUESTÕES                                               */
 /* ===================================================== */
 
 .question-card {
 
-    scroll-margin-top: 110px;
+    scroll-margin-top: 8px;
 
-    border-radius: 14px;
+    border-radius: 11px;
 
     transition: box-shadow 0.2s ease;
 
+}
+
+.question-card-current {
+    border: 1px solid #79add0 !important;
+    box-shadow: 0 3px 12px rgba(45, 96, 126, .12) !important;
 }
 
 
@@ -1373,7 +1980,7 @@ onBeforeUnmount(stopTimer);
 
     border-radius: 10px;
 
-    background: #1d3557;
+    background: #2d607e;
 
     color: #ffffff;
 
@@ -1405,9 +2012,11 @@ onBeforeUnmount(stopTimer);
 
     display: flex;
 
-    flex-direction: column;
+    flex-direction: row;
 
-    gap: 10px;
+    flex-wrap: wrap;
+
+    gap: 7px;
 
 }
 
@@ -1416,11 +2025,17 @@ onBeforeUnmount(stopTimer);
 
     display: flex;
 
-    align-items: flex-start;
+    align-items: center;
 
-    gap: 12px;
+    justify-content: center;
 
-    padding: 13px 15px;
+    gap: 6px;
+
+    flex: 0 0 auto;
+
+    width: 74px;
+
+    padding: 5px 7px;
 
     border: 1.5px solid #dee2e6;
 
@@ -1436,7 +2051,6 @@ onBeforeUnmount(stopTimer);
 
 }
 
-
 .option-row:hover {
 
     border-color: #86b7fe;
@@ -1450,7 +2064,7 @@ onBeforeUnmount(stopTimer);
 
 .option-row.selected {
 
-    border-color: #1d3557;
+    border-color: #2d607e;
 
     background: #eaf1fb;
 
@@ -1461,13 +2075,13 @@ onBeforeUnmount(stopTimer);
 
 .option-checkbox {
 
-    width: 20px;
+    width: 16px;
 
-    height: 20px;
+    height: 16px;
 
-    margin-top: 2px;
+    margin: 0;
 
-    accent-color: #1d3557;
+    accent-color: #2d607e;
 
     cursor: pointer;
 
@@ -1478,9 +2092,11 @@ onBeforeUnmount(stopTimer);
 
 .option-letter {
 
-    min-width: 32px;
+    min-width: 30px;
 
-    height: 32px;
+    width: 30px;
+
+    height: 30px;
 
     display: flex;
 
@@ -1488,7 +2104,7 @@ onBeforeUnmount(stopTimer);
 
     justify-content: center;
 
-    border-radius: 8px;
+    border-radius: 50%;
 
     background: #f1f3f5;
 
@@ -1503,20 +2119,9 @@ onBeforeUnmount(stopTimer);
 
 .option-row.selected .option-letter {
 
-    background: #1d3557;
+    background: #2d607e;
 
     color: #ffffff;
-
-}
-
-
-.option-text {
-
-    flex: 1;
-
-    color: #212529;
-
-    line-height: 1.5;
 
 }
 
@@ -1529,9 +2134,9 @@ onBeforeUnmount(stopTimer);
 
     display: grid;
 
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
 
-    gap: 7px;
+    gap: 6px;
 
 }
 
@@ -1539,6 +2144,8 @@ onBeforeUnmount(stopTimer);
 .question-number {
 
     aspect-ratio: 1;
+
+    min-width: 0;
 
     border: 1px solid #dee2e6;
 
@@ -1548,7 +2155,7 @@ onBeforeUnmount(stopTimer);
 
     font-weight: 600;
 
-    font-size: 0.85rem;
+    font-size: 0.72rem;
 
     transition: all 0.15s ease;
 
@@ -1557,7 +2164,7 @@ onBeforeUnmount(stopTimer);
 
 .question-number:hover {
 
-    border-color: #1d3557;
+    border-color: #2d607e;
 
     transform: translateY(-1px);
 
@@ -1572,6 +2179,12 @@ onBeforeUnmount(stopTimer);
 
     color: #146c43;
 
+}
+
+.question-number.current {
+    border-color: #2d607e;
+    background: #2d607e;
+    color: #fff;
 }
 
 
@@ -1624,7 +2237,7 @@ onBeforeUnmount(stopTimer);
 
     z-index: 1080;
 
-    background: #1d3557;
+    background: #2d607e;
 
     color: #ffffff;
 
@@ -1643,6 +2256,21 @@ onBeforeUnmount(stopTimer);
 
     background: #b02a37;
 
+}
+
+@media (max-width: 1199.98px) {
+    .document-card { position: static; height: auto; max-height: none; }
+    .answers-column { position: static; max-height: none; overflow: visible; }
+    .pdf-pages-scroll { flex: 0 0 auto; height: 72vh; min-height: 420px; }
+    .document-placeholder { min-height: 420px; }
+}
+
+@media (max-width: 575.98px) {
+    .pdf-pages-scroll { height: 68vh; min-height: 360px; }
+    .document-placeholder { min-height: 360px; }
+    .document-card-header,
+    .answer-sheet-header { padding: 9px 11px; }
+    .answer-count { font-size: .62rem; }
 }
 
 </style>

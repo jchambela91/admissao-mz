@@ -61,6 +61,9 @@ DPI = int(os.environ.get("OCR_DPI", "200"))
 PSM = os.environ.get("OCR_PSM", "4")
 CONF_MIN = float(os.environ.get("OCR_CONF", "25"))
 
+# Idioma do Tesseract ("por", "fra", "por+fra", …)
+OCR_LANG = os.environ.get("OCR_LANG", "por")
+
 
 def ocr_lines(png_path):
     """Corre o Tesseract e devolve as linhas agrupadas,
@@ -69,7 +72,7 @@ def ocr_lines(png_path):
     proc = subprocess.run(
         [
             TESS, png_path, "stdout",
-            "-l", "por",
+            "-l", OCR_LANG,
             "--tessdata-dir", TESSDATA,
             "--psm", PSM,
             "tsv"

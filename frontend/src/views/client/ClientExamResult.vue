@@ -155,6 +155,8 @@ const reviewQuestions = computed(() => {
         question_number:
             a.examQuestion?.question_number,
         marks: a.marks_awarded,
+        passage:
+            a.examQuestion?.passage || null,
         statement:
             a.examQuestion?.question?.statement || "",
         explanation:
@@ -172,6 +174,14 @@ const reviewQuestions = computed(() => {
 
 const optionsFor = (question) =>
     question.options || [];
+
+// Texto de apoio (compreensão de texto): um parágrafo por
+// bloco separado por linha em branco.
+const passageParagraphs = (passage) =>
+    (passage || "")
+        .split(/\n\s*\n/)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean);
 
 // =====================================================
 // FILTRO: MOSTRAR TODAS OU SÓ AS FALHADAS
@@ -203,6 +213,13 @@ const failedNumbers = computed(() =>
         .filter((n) => n !== null && n !== undefined)
 );
 
+const correctNumbers = computed(() =>
+    reviewQuestions.value
+        .filter((question) => question.status === "correct")
+        .map((question) => question.question_number)
+        .filter((number) => number !== null && number !== undefined)
+);
+
 const scrollToQuestion = (number) => {
     const el = document.getElementById(
         `review-${number}`
@@ -212,6 +229,141 @@ const scrollToQuestion = (number) => {
         el.scrollIntoView({
             behavior: "smooth",
             block: "center"
+        });
+    }
+};
+
+// =====================================================
+// PERGUNTAR À IA SOBRE A QUESTÃO
+// O aluno escreve a dúvida na caixa; o backend envia
+// o enunciado, as alternativas e a resposta escolhida
+// como contexto e devolve a resposta da IA.
+// =====================================================
+
+const aiStates = ref({});
+const aiThreads = ref({});
+const aiDrafts = ref({});
+
+const aiStateFor = (questionId) =>
+    aiStates.value[questionId] || {
+        loading: false,
+        error: ""
+    };
+
+const setAiState = (questionId, state) => {
+    aiStates.value = {
+        ...aiStates.value,
+        [questionId]: state
+    };
+};
+
+const threadFor = (questionId) =>
+    aiThreads.value[questionId] || [];
+
+const draftFor = (questionId) =>
+    aiDrafts.value[questionId] || "";
+
+const setDraft = (questionId, value) => {
+    aiDrafts.value = {
+        ...aiDrafts.value,
+        [questionId]: value
+    };
+};
+
+const explanationFor = (question) =>
+    (question?.explanation || "").trim();
+
+const aiErrorMessage = (err) => {
+    const code = err.response?.data?.code;
+
+    if (code === "AI_NOT_CONFIGURED") {
+        return (
+            "O assistente de IA ainda não está disponível " +
+            "neste momento. Tente novamente mais tarde."
+        );
+    }
+
+    if (code === "AI_PROVIDER_ERROR") {
+        return (
+            "A IA não conseguiu responder agora. " +
+            "Tente novamente dentro de instantes."
+        );
+    }
+
+    if (err.response?.status === 429) {
+        return (
+            "Fez demasiadas perguntas seguidas. " +
+            "Aguarde um minuto e tente novamente."
+        );
+    }
+
+    return (
+        err.response?.data?.message ||
+        "Não foi possível obter a resposta da IA."
+    );
+};
+
+const askAI = async (question) => {
+    const questionId = question?.id;
+
+    if (!questionId) return;
+
+    if (aiStateFor(questionId).loading) return;
+
+    const message = draftFor(questionId).trim();
+
+    if (!message) return;
+
+    // Mantém o fio da conversa para perguntas de
+    // seguimento (ex.: "e porque não a B?").
+    const history = threadFor(questionId)
+        .slice(-6)
+        .map((item) => ({
+            role: item.role,
+            content: item.content
+        }));
+
+    setAiState(questionId, {
+        loading: true,
+        error: ""
+    });
+
+    try {
+        const response = await api.post(
+            `/student-answers/${attemptId}/question/${questionId}/ask`,
+            { message, history }
+        );
+
+        const answer = (response.data.answer || "").trim();
+
+        if (!answer) {
+            throw new Error(
+                "A IA não devolveu nenhuma resposta."
+            );
+        }
+
+        aiThreads.value = {
+            ...aiThreads.value,
+            [questionId]: [
+                ...threadFor(questionId),
+                { role: "user", content: message },
+                { role: "assistant", content: answer }
+            ]
+        };
+
+        setDraft(questionId, "");
+
+        setAiState(questionId, {
+            loading: false,
+            error: ""
+        });
+
+    } catch (err) {
+        console.error("Erro ao perguntar à IA:", err);
+
+        setAiState(questionId, {
+            loading: false,
+            error: aiErrorMessage(err)
         });
     }
 };
@@ -272,7 +424,7 @@ onMounted(loadResult);
 </script>
 
 <template>
-    <div class="container py-4">
+    <div class="container py-4 client-result-page">
         <!-- HEADER -->
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
             <div>
@@ -491,7 +643,7 @@ onMounted(loadResult);
                                     {{ formatDate(attempt.submitted_at) }}
                                 </span>
 
-                                <span>
+                                <span class="duration-highlight">
                                     <i class="bi bi-stopwatch me-1"></i>
                                     Duração: {{ duration }}
                                 </span>
@@ -535,6 +687,25 @@ onMounted(loadResult);
                                 : 'Mostrar todas as respostas'
                         }}
                     </button>
+                </div>
+
+                <!-- RESPOSTAS CERTAS -->
+                <div v-if="correctNumbers.length > 0" class="card border-0 shadow-sm mb-3">
+                    <div class="card-body py-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge text-bg-success me-1">
+                                <i class="bi bi-check-circle me-1"></i>Acertou:
+                            </span>
+                            <button
+                                v-for="number in correctNumbers"
+                                :key="number"
+                                type="button"
+                                class="btn btn-sm btn-outline-success rounded-pill px-2"
+                                :title="'Ver questão ' + number"
+                                @click="scrollToQuestion(number)"
+                            >{{ number }}</button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- FALHADAS -->
@@ -650,6 +821,26 @@ onMounted(loadResult);
                     </div>
 
                     <div class="card-body">
+                        <details
+                            v-if="question.passage"
+                            class="review-passage mb-3"
+                        >
+                            <summary>
+                                <i class="bi bi-file-text me-2"></i>Texto de apoio
+                            </summary>
+
+                            <div class="review-passage-body">
+                                <p
+                                    v-for="(paragraph, index) in passageParagraphs(
+                                        question.passage
+                                    )"
+                                    :key="index"
+                                >
+                                    {{ paragraph }}
+                                </p>
+                            </div>
+                        </details>
+
                         <p class="fw-semibold">
                             {{ question.statement || "—" }}
                         </p>
@@ -697,28 +888,121 @@ onMounted(loadResult);
                             </div>
                         </div>
 
-                        <!-- EXPLICAÇÃO DA QUESTÃO -->
+                        <!-- PERGUNTAR À IA SOBRE A QUESTÃO -->
                         <div class="mt-3 pt-3 border-top">
                             <div
-                                class="d-flex align-items-center gap-2 mb-1"
+                                class="d-flex flex-wrap align-items-center gap-2 mb-2"
                             >
-                                <i class="bi bi-lightbulb text-warning"></i>
-                                <strong class="small">Explicação</strong>
+                               
                             </div>
 
-                            <p
-                                v-if="question.explanation"
-                                class="mb-0"
+                            <div
+                                v-if="explanationFor(question)"
+                                class="ai-explanation mb-2"
                             >
-                                {{ question.explanation }}
-                            </p>
+                                {{ explanationFor(question) }}
+                            </div>
 
-                            <p
-                                v-else
-                                class="mb-0 small text-muted fst-italic"
+                            <div
+                                v-if="threadFor(question.id).length"
+                                class="ai-thread mb-2"
                             >
-                                Ainda não existe explicação para esta
-                                questão.
+                                <div
+                                    v-for="(
+                                        item, index
+                                    ) in threadFor(question.id)"
+                                    :key="index"
+                                    class="ai-turn"
+                                    :class="
+                                        item.role === 'user'
+                                            ? 'ai-turn-user'
+                                            : 'ai-turn-ai'
+                                    "
+                                >
+                                    <div class="ai-turn-label">
+                                        {{
+                                            item.role === 'user'
+                                                ? 'Você'
+                                                : 'IA'
+                                        }}
+                                    </div>
+                                    <div class="ai-turn-text">
+                                        {{ item.content }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                v-if="aiStateFor(question.id).loading"
+                                class="d-flex align-items-center gap-2 text-muted small mb-2"
+                            >
+                                <span
+                                    class="spinner-border spinner-border-sm"
+                                    role="status"
+                                ></span>
+                                A IA está a responder...
+                            </div>
+
+                            <div
+                                v-if="aiStateFor(question.id).error"
+                                class="alert alert-warning py-2 px-3 small mb-2 d-flex gap-2 align-items-start"
+                            >
+                                <i
+                                    class="bi bi-exclamation-triangle mt-1"
+                                ></i>
+                                <span>
+                                    {{ aiStateFor(question.id).error }}
+                                </span>
+                            </div>
+
+                            <form
+                                class="d-flex flex-column flex-sm-row gap-2"
+                                @submit.prevent="askAI(question)"
+                            >
+                                <input
+                                    :value="draftFor(question.id)"
+                                    type="text"
+                                    class="form-control form-control-sm"
+                                    maxlength="500"
+                                    :disabled="
+                                        aiStateFor(question.id).loading
+                                    "
+                                    placeholder="Escreva a sua dúvida sobre esta questão..."
+                                    @input="
+                                        setDraft(
+                                            question.id,
+                                            $event.target.value
+                                        )
+                                    "
+                                />
+
+                                <button
+                                    type="submit"
+                                    class="btn btn-sm btn-primary flex-shrink-0"
+                                    :disabled="
+                                        aiStateFor(question.id)
+                                            .loading ||
+                                        !draftFor(question.id).trim()
+                                    "
+                                >
+                                    <span
+                                        v-if="
+                                            aiStateFor(question.id)
+                                                .loading
+                                        "
+                                        class="spinner-border spinner-border-sm me-1"
+                                    ></span>
+                                    <i
+                                        v-else
+                                        class="bi bi-send me-1"
+                                    ></i>
+                                    Perguntar
+                                </button>
+                            </form>
+
+                            <p class="small text-muted mt-2 mb-0">
+                                Ex.: «Porque é que a minha resposta
+                                está errada?»
                             </p>
                         </div>
                     </div>
@@ -766,4 +1050,89 @@ onMounted(loadResult);
 .review-unanswered {
     border-left: 4px solid #ffc107 !important;
 }
+
+.duration-highlight { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 10px; background: #eaf4f8; color: #234d68; font-weight: 700; }
+
+.ai-explanation {
+    border: 1px solid #dbe7ef;
+    border-left: 4px solid #2d607e;
+    border-radius: 10px;
+    background: #f4f9fc;
+    color: #234d68;
+    padding: 12px 14px;
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+.ai-thread {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ai-turn {
+    border-radius: 10px;
+    padding: 10px 12px;
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+.ai-turn-user {
+    background: #2d607e;
+    color: #ffffff;
+    margin-left: 32px;
+}
+
+.ai-turn-ai {
+    background: #f4f9fc;
+    border: 1px solid #dbe7ef;
+    color: #234d68;
+    margin-right: 32px;
+}
+
+.ai-turn-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    margin-bottom: 2px;
+}
+
+/* ===================================================== */
+/* TEXTO DE APOIO (compreensão de texto)                 */
+/* ===================================================== */
+
+.review-passage {
+    border: 1px solid #dbe7ef;
+    border-left: 3px solid #0d6efd;
+    border-radius: 10px;
+    background: #f8fbfe;
+}
+
+.review-passage > summary {
+    padding: 9px 12px;
+    color: #173653;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+}
+
+.review-passage > summary::-webkit-details-marker { display: none; }
+
+.review-passage[open] > summary { border-bottom: 1px solid #e3edf4; }
+
+.review-passage-body {
+    max-height: 42vh;
+    padding: 10px 12px;
+    overflow-y: auto;
+    color: #33475a;
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+
+.review-passage-body p { margin-bottom: 9px; }
+
+.review-passage-body p:last-child { margin-bottom: 0; }
 </style>

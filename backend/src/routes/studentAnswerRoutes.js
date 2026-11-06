@@ -4,6 +4,8 @@ import StudentAnswerController from "../controllers/studentAnswerController.js";
 
 import clientAuthMiddleware from "../middleware/clientAuthMiddleware.js";
 
+import rateLimit from "../middleware/rateLimit.js";
+
 
 const router = express.Router();
 
@@ -55,6 +57,36 @@ router.get("/:attemptId",StudentAnswerController.findByAttempt.bind(
 // ======================================================
 
 router.post("/:attemptId/submit",StudentAnswerController.submit.bind(
+        StudentAnswerController
+    )
+);
+
+
+// ======================================================
+// EXPLICAR RESPOSTA COM IA
+// POST
+// /api/v1/student-answers/:attemptId/question/:examQuestionId/explanation
+// ======================================================
+
+router.post("/:attemptId/question/:examQuestionId/explanation",StudentAnswerController.explain.bind(
+        StudentAnswerController
+    )
+);
+
+
+// ======================================================
+// PERGUNTAR À IA SOBRE UMA QUESTÃO
+// POST
+// /api/v1/student-answers/:attemptId/question/:examQuestionId/ask
+// Rate limit: 12 perguntas por minuto por IP.
+// ======================================================
+
+router.post("/:attemptId/question/:examQuestionId/ask",
+    rateLimit({
+        max: 12,
+        windowMs: 60 * 1000
+    }),
+    StudentAnswerController.ask.bind(
         StudentAnswerController
     )
 );

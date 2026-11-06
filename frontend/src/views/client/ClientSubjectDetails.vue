@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import api from "../../services/api.js";
+import logoAdmissao from "../../assets/logo-admissao.jpeg";
 import { useClientAuthStore } from "../../stores/clientAuthStore.js";
 
 const route = useRoute();
@@ -14,7 +15,6 @@ const error = ref("");
 
 // materiais de estudo e progresso da disciplina
 const materials = ref([]);
-const progress = ref(null);
 const loadingMaterials = ref(false);
 
 // visualizador de PDF (mesmo padrão do ClientExams)
@@ -84,25 +84,6 @@ const backToCourse = () => {
 
 /*
 |--------------------------------------------------------------------------
-| INICIAR EXAME
-|--------------------------------------------------------------------------
-*/
-const startExam = () => {
-    /*
-     * A rota de exames será ligada quando o módulo
-     * de exames estiver implementado.
-     */
-    router.push({
-        name: "ClientExams",
-        query: {
-            subject: subjectId,
-            course: courseId
-        }
-    });
-};
-
-/*
-|--------------------------------------------------------------------------
 | MATERIAIS DE ESTUDO
 |--------------------------------------------------------------------------
 */
@@ -124,24 +105,6 @@ const loadMaterials = async () => {
             "Não foi possível carregar os materiais.";
     } finally {
         loadingMaterials.value = false;
-    }
-};
-
-/*
-|--------------------------------------------------------------------------
-| PROGRESSO DA DISCIPLINA
-|--------------------------------------------------------------------------
-*/
-const loadProgress = async () => {
-    try {
-        const response = await api.get(
-            `/study-material/subject/${subjectId}/progress`
-        );
-
-        progress.value = response.data.progress || null;
-    } catch (err) {
-        console.error("Erro ao carregar progresso:", err);
-        progress.value = null;
     }
 };
 
@@ -175,7 +138,6 @@ const openMaterial = async (material) => {
             }
 
             await markOpened;
-            await loadProgress();
             // actualiza o flag localmente
             const m = materials.value.find(
                 (x) => x.id === material.id
@@ -210,7 +172,6 @@ const openMaterial = async (material) => {
         };
 
         await markOpened;
-        await loadProgress();
 
         const m = materials.value.find(
             (x) => x.id === material.id
@@ -261,7 +222,6 @@ const groupedMaterials = computed(() => {
 onMounted(() => {
     loadSubject();
     loadMaterials();
-    loadProgress();
 });
 </script>
 
@@ -290,8 +250,7 @@ onMounted(() => {
                         to="/client/dashboard"
                         class="navbar-brand fw-bold text-primary mb-0"
                     >
-                        <i class="bi bi-mortarboard-fill me-2"></i>
-                        Admissão Mz
+                        <img :src="logoAdmissao" alt="Admissão MZ" class="detail-brand-logo">
                     </router-link>
 
                 </div>
@@ -477,106 +436,6 @@ onMounted(() => {
                     <div class="decoration-circle one"></div>
 
                     <div class="decoration-circle two"></div>
-
-                </div>
-
-            </section>
-
-
-            <!-- =====================================================
-                 PROGRESSO
-            ====================================================== -->
-
-            <section class="row g-4 mb-5">
-
-                <div class="col-lg-8">
-
-                    <div class="progress-card">
-
-                        <div class="progress-header">
-
-                            <div>
-
-                                <span>
-                                    SEU PROGRESSO
-                                </span>
-
-                                <h3>
-                                    Comece a sua preparação
-                                </h3>
-
-                            </div>
-
-                            <div class="progress-percentage">
-                                {{ progress?.percent ?? 0 }}%
-                            </div>
-
-                        </div>
-
-                        <div class="progress mt-3">
-
-                            <div
-                                class="progress-bar"
-                                :style="{
-                                    width: (progress?.percent ?? 0) + '%'
-                                }"
-                            ></div>
-
-                        </div>
-
-                        <div class="progress-info">
-
-                            <span>
-                                {{
-                                    progress?.total
-                                        ? `${progress.opened} de ${progress.total} materiais abertos`
-                                        : "Nenhum conteúdo concluído"
-                                }}
-                            </span>
-
-                            <span>
-                                {{ progress?.percent ?? 0 }} de 100%
-                            </span>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <div class="col-lg-4">
-
-                    <div class="exam-card">
-
-                        <div class="exam-icon">
-                            <i class="bi bi-pencil-square"></i>
-                        </div>
-
-                        <div>
-
-                            <small>
-                                PREPARAÇÃO
-                            </small>
-
-                            <h4>
-                                Exames
-                            </h4>
-
-                            <p>
-                                Teste os seus conhecimentos.
-                            </p>
-
-                        </div>
-
-                        <button
-                            class="exam-button"
-                            @click="startExam"
-                        >
-                            <i class="bi bi-arrow-right"></i>
-                        </button>
-
-                    </div>
 
                 </div>
 
@@ -852,6 +711,7 @@ onMounted(() => {
 
 
 <style scoped>
+.detail-brand-logo { display: block; width: 130px; height: 58px; object-fit: contain; }
 
 /* ================================================================
    BASE
@@ -885,7 +745,7 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #0d6efd;
+    background: #2d607e;
     color: white;
     font-weight: 800;
 }
@@ -911,7 +771,7 @@ onMounted(() => {
 .breadcrumb-link {
     border: 0;
     background: transparent;
-    color: #0d6efd;
+    color: #2d607e;
     font-weight: 700;
     padding: 0;
 }
@@ -931,11 +791,11 @@ onMounted(() => {
     background:
         linear-gradient(
             135deg,
-            #0d6efd,
+            #2d607e,
             #2144a8 60%,
             #172554
         );
-    box-shadow: 0 20px 50px rgba(13,110,253,0.20);
+    box-shadow: 0 20px 50px rgba(45, 96, 126, 0.18);
 }
 
 .subject-hero-content {
@@ -1039,62 +899,6 @@ onMounted(() => {
 
 
 /* ================================================================
-   PROGRESS
-================================================================ */
-
-.progress-card {
-    background: white;
-    border-radius: 20px;
-    padding: 27px;
-    border: 1px solid #edf0f5;
-    box-shadow: 0 8px 25px rgba(20,30,50,0.04);
-}
-
-.progress-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.progress-header span {
-    font-size: 0.7rem;
-    font-weight: 800;
-    color: #0d6efd;
-    letter-spacing: 1.3px;
-}
-
-.progress-header h3 {
-    font-size: 1.15rem;
-    font-weight: 800;
-    margin: 6px 0 0;
-}
-
-.progress-percentage {
-    font-size: 2rem;
-    font-weight: 800;
-    color: #0d6efd;
-}
-
-.progress {
-    height: 9px;
-    border-radius: 20px;
-    background: #edf1f7;
-}
-
-.progress-bar {
-    border-radius: 20px;
-}
-
-.progress-info {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 10px;
-    color: #8a93a1;
-    font-size: 0.75rem;
-}
-
-
-/* ================================================================
    EXAM CARD
 ================================================================ */
 
@@ -1149,7 +953,7 @@ onMounted(() => {
     border: 0;
     border-radius: 50%;
     background: #edf4ff;
-    color: #0d6efd;
+    color: #2d607e;
 }
 
 
@@ -1158,7 +962,7 @@ onMounted(() => {
 ================================================================ */
 
 .section-header span {
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 1.5px;
@@ -1210,8 +1014,8 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #e8f1ff;
-    color: #0d6efd;
+    background: #eaf4f8;
+    color: #2d607e;
     font-size: 25px;
 }
 
@@ -1516,4 +1320,3 @@ onMounted(() => {
     background: #525659;
 }
 </style>
-

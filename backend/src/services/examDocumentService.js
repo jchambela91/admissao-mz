@@ -1,5 +1,7 @@
 import {Exam,ExamDocument} from "../models/index.js";
 import PdfExtractionService from "./pdfExtractionService.js";
+import ExamExtractionService from "./examExtractionService.js";
+import { parseAnswerKeyText } from "./answerKeyParser.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -73,9 +75,20 @@ class ExamDocumentService {
 
                     pages = pdf.pages;
 
-                    const answers =
+                    // Primeiro o formato simples "12 C".
+                    let answers =
                         PdfExtractionService
                             .parseAnswerKey(pdf.text);
+
+                    // Os cadernos comentados usam outros
+                    // formatos ("Questão 12 | Resposta: C",
+                    // "RESPOSTA D — …", grelha "1 A 2 C").
+                    if (Object.keys(answers).length === 0) {
+
+                        answers =
+                            parseAnswerKeyText(pdf.text);
+
+                    }
 
                     if (
                         Object.keys(answers).length > 0
@@ -128,6 +141,34 @@ class ExamDocumentService {
                 status:
                     "processing"
             });
+
+        }
+
+        // Se o exame já tem questões extraídas, aplicar o
+        // gabarito de imediato. Assim um novo upload do
+        // gabarito corrige o exame sem obrigar a refazer a
+        // extração do enunciado.
+        if (type === "answer_key") {
+
+            try {
+
+                const applied =
+                    await ExamExtractionService
+                        .applyAnswerKeyToExam(examId);
+
+                console.log(
+                    `Gabarito ${file.originalname}: ` +
+                    `${applied} resposta(s) aplicada(s) ao exame ${examId}`
+                );
+
+            } catch (applyError) {
+
+                console.warn(
+                    "Gabarito guardado, mas não aplicado:",
+                    applyError.message
+                );
+
+            }
 
         }
 
@@ -214,6 +255,66 @@ class ExamDocumentService {
     async hasExamDocument(examId){
         const found =
             await this.findExamDocument(examId);
+
+        return Boolean(found);
+    }
+
+
+    // ==================================================
+    // EXAME RESOLVIDO (GABARITO)
+    //
+    // O PDF com as respostas é o material pago do painel
+    // "Exames Resolvidos". Só é listado/entregue quando o
+    // ficheiro existe mesmo em disco; o acesso pago é
+    // verificado no controller, antes do stream.
+    // ==================================================
+
+    async findAnswerKeyDocument(examId){
+        const document =
+            await ExamDocument.findOne({
+                where: {
+                    exam_id:
+                        examId,
+
+                    document_type:
+                        "answer_key"
+                },
+
+                order: [
+                    ["id", "DESC"]
+                ]
+            });
+
+
+        if (!document) {
+            return null;
+        }
+
+
+        const absolutePath =
+            path.isAbsolute(document.file_path)
+                ? document.file_path
+                : path.resolve(
+                    BACKEND_ROOT,
+                    document.file_path
+                );
+
+
+        if (!fs.existsSync(absolutePath)) {
+            return null;
+        }
+
+
+        return {
+            document,
+            absolutePath
+        };
+    }
+
+
+    async hasAnswerKeyDocument(examId){
+        const found =
+            await this.findAnswerKeyDocument(examId);
 
         return Boolean(found);
     }

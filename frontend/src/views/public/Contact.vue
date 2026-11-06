@@ -260,7 +260,7 @@ const send = async () => {
 
                                 <button
                                     type="submit"
-                                    class="btn btn-primary btn-lg send-button mt-4"
+                                    class="btn btn-sm send-button mt-3"
                                     :disabled="sending"
                                 >
                                     <span
@@ -293,8 +293,8 @@ const send = async () => {
 
 .contact-page {
     min-height: 60vh;
-    background: #f6f8fc;
-    color: #1f2937;
+    background: #f8fafc;
+    color: #173653;
 }
 
 
@@ -305,21 +305,17 @@ const send = async () => {
 .contact-hero {
     position: relative;
     overflow: hidden;
-    padding: 80px 0 60px;
-    color: white;
+    padding: 28px 0 24px;
+    color: #173653;
     background:
-        linear-gradient(
-            135deg,
-            #0d6efd,
-            #2144a8 60%,
-            #172554
-        );
+        radial-gradient(ellipse at 82% 100%, rgba(75, 177, 180, .16), transparent 33%),
+        linear-gradient(120deg, #edf7fc 0%, #dfeff8 58%, #e8f5fa 100%);
 }
 
 .hero-decoration {
     position: absolute;
     border-radius: 50%;
-    border: 40px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.5);
     pointer-events: none;
 }
 
@@ -338,46 +334,52 @@ const send = async () => {
 }
 
 .hero-icon {
-    width: 84px;
-    height: 84px;
-    margin: 0 auto 18px;
-    border-radius: 24px;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 9px;
+    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.13);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    font-size: 40px;
+    color: #2d607e;
+    background: #fff;
+    border: 1px solid #d2e4ed;
+    font-size: 21px;
 }
 
 .hero-badge {
     display: inline-block;
-    padding: 7px 16px;
+    padding: 6px 13px;
     border-radius: 30px;
-    background: rgba(255, 255, 255, 0.12);
-    font-size: 0.74rem;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid #d2e4ed;
+    color: #2d607e;
+    font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 2px;
-    margin-bottom: 16px;
+    margin-bottom: 9px;
 }
 
 .hero-title {
-    font-size: clamp(2rem, 4vw, 2.8rem);
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
     font-weight: 800;
-    margin-bottom: 14px;
+    color: #142f4c;
+    margin-bottom: 7px;
     line-height: 1.15;
 }
 
 .hero-title span {
     display: block;
-    opacity: 0.85;
+    color: #5d7482;
+    opacity: 1;
 }
 
 .hero-description {
     max-width: 640px;
     margin: 0 auto;
-    opacity: 0.85;
-    line-height: 1.7;
+    color: #5d7482;
+    font-size: .92rem;
+    line-height: 1.55;
 }
 
 
@@ -386,26 +388,46 @@ const send = async () => {
 ================================================================ */
 
 .contact-content {
-    padding: 50px 0 70px;
+    padding: 28px 0 48px;
 }
 
 .contact-card {
+    max-width: 880px;
+    margin: 0 auto;
     background: white;
-    border-radius: 24px;
-    padding: 40px;
-    border: 1px solid #edf0f5;
-    box-shadow: 0 18px 45px rgba(20, 30, 50, 0.07);
+    border-radius: 18px;
+    padding: 28px 32px;
+    border: 1px solid #e3edf3;
+    box-shadow: 0 14px 36px rgba(35, 77, 104, 0.08);
 }
 
 .contact-card-header h2 {
-    font-size: 1.5rem;
+    font-size: 1.3rem;
     font-weight: 800;
     margin-bottom: 6px;
 }
 
 .contact-card-header p {
     color: #6b7280;
-    margin-bottom: 26px;
+    margin-bottom: 18px;
+}
+
+.contact-card .form-control-lg {
+    min-height: 44px;
+    padding: 9px 12px;
+    border-color: #dfe8ef;
+    border-radius: 10px;
+    color: #173653;
+    font-size: .88rem;
+}
+
+.contact-card textarea.form-control-lg {
+    min-height: 112px;
+}
+
+.contact-card .form-control:focus {
+    border-color: #6cb3d2;
+    box-shadow: 0 0 0 .2rem rgba(48,137,177,.12);
 }
 
 .form-label {
@@ -418,9 +440,18 @@ const send = async () => {
 }
 
 .send-button {
-    border-radius: 12px;
-    padding: 10px 28px;
+    border: 0;
+    border-radius: 9px;
+    padding: 7px 16px;
+    color: #fff;
+    background: linear-gradient(110deg,#1685b0,#21678f);
+    font-size: .82rem;
     font-weight: 700;
+}
+
+.send-button:hover:not(:disabled) {
+    color: #fff;
+    background: linear-gradient(110deg,#11769e,#1a587c);
 }
 
 
@@ -431,11 +462,19 @@ const send = async () => {
 @media (max-width: 768px) {
 
     .contact-hero {
-        padding: 55px 0 45px;
+        padding: 24px 0 20px;
     }
 
     .contact-card {
-        padding: 26px 20px;
+        padding: 22px 18px;
+    }
+
+    .contact-content {
+        padding: 20px 0 36px;
+    }
+
+    .hero-title {
+        font-size: clamp(1.45rem, 6vw, 1.9rem);
     }
 
 }

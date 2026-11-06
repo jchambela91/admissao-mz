@@ -1,5 +1,6 @@
 <script setup>
 import { useRouter } from "vue-router";
+import logoAdmissao from "../../assets/logo-admissao.jpeg";
 
 const router = useRouter();
 
@@ -38,24 +39,7 @@ const goToRegister = () => {
                     :to="{ name: 'Home' }"
                     class="navbar-brand brand"
                 >
-
-                    <div class="brand-icon">
-
-                        <i class="bi bi-mortarboard-fill"></i>
-
-                    </div>
-
-                    <div>
-
-                        <div class="brand-name">
-                            ADMISSÃO MZ
-                        </div>
-
-                        <small>
-                            Preparação para o futuro
-                        </small>
-
-                    </div>
+                    <img :src="logoAdmissao" alt="Admissão MZ — Preparação para o seu futuro" class="brand-logo">
 
                 </router-link>
 
@@ -178,6 +162,60 @@ const goToRegister = () => {
                         </li>
 
 
+                        <!-- BOLSAS DE ESTUDO -->
+
+                        <li class="nav-item">
+
+                            <router-link
+                                :to="{ name: 'ScholarshipsGate' }"
+                                class="nav-link"
+                            >
+
+                                <i class="bi bi-award me-1"></i>
+
+                                Bolsas
+
+                            </router-link>
+
+                        </li>
+
+
+                        <!-- CRIAÇÃO DE CV -->
+
+                        <li class="nav-item">
+
+                            <router-link
+                                :to="{ name: 'CvGate' }"
+                                class="nav-link"
+                            >
+
+                                <i class="bi bi-file-earmark-person me-1"></i>
+
+                                CV
+
+                            </router-link>
+
+                        </li>
+
+
+                        <!-- SOBRE NÓS -->
+
+                        <li class="nav-item">
+
+                            <router-link
+                                :to="{ name: 'About' }"
+                                class="nav-link"
+                            >
+
+                                <i class="bi bi-info-circle me-1"></i>
+
+                                Sobre nós
+
+                            </router-link>
+
+                        </li>
+
+
                         <!-- CONTACTO -->
 
                         <li class="nav-item">
@@ -249,32 +287,7 @@ const goToRegister = () => {
 
 }
 
-.brand-icon {
-
-    width: 45px;
-
-    height: 45px;
-
-    border-radius: 12px;
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    background:
-        linear-gradient(
-            135deg,
-            #0d6efd,
-            #084298
-        );
-
-    color: white;
-
-    font-size: 22px;
-
-}
+.brand-logo { display: block; width: 128px; height: 60px; object-fit: contain; }
 
 .brand-name {
 
@@ -305,8 +318,10 @@ const goToRegister = () => {
 
     color: #344054;
 
-    padding-left: 12px !important;
-    padding-right: 12px !important;
+    padding-left: 9px !important;
+    padding-right: 9px !important;
+
+    font-size: .88rem;
 
     transition: 0.2s;
 
@@ -314,15 +329,23 @@ const goToRegister = () => {
 
 .nav-link:hover {
 
-    color: #0d6efd;
+    color: #2d607e;
 
 }
 
 .router-link-active {
 
-    color: #0d6efd !important;
+    color: #2d607e !important;
 
     font-weight: 700;
+
+}
+
+.nav-link.router-link-active {
+
+    background: #e8f4fa;
+
+    border-radius: 10px;
 
 }
 
@@ -344,7 +367,7 @@ const goToRegister = () => {
 
 .assistant-link {
 
-    color: #6f42c1 !important;
+    color: #319c8e !important;
 
 }
 

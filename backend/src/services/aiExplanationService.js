@@ -210,6 +210,196 @@ class AiExplanationService {
 
 
     // ----------------------------------------------
+    // EXPLICAÇÃO DE UMA RESPOSTA DO ALUNO
+    // ----------------------------------------------
+    // Usada no painel de resultado: explica o gabarito
+    // (porque a correcta está correcta e porque as outras
+    // falham). O texto é genérico — não menciona o que o
+    // aluno escolheu — para poder ser guardado na questão
+    // e reutilizado por todos os estudantes.
+    // ----------------------------------------------
+
+    async generateAnswerExplanation({
+        statement,
+        options = [],
+        difficulty = null
+    }) {
+
+        const text = (statement || "").trim().slice(0, 4000);
+
+        if (text.length < 5) {
+            throw new Error(
+                "Esta questão não tem enunciado suficiente para " +
+                "gerar uma explicação."
+            );
+        }
+
+
+        const alternatives = (options || [])
+            .filter(option => option?.option_letter)
+            .map(option => {
+
+                return (
+                    `${option.option_letter}. ${option.option_text || ""}` +
+                    (option.is_correct ? " [correcta]" : "")
+                );
+            })
+            .join("\n");
+
+
+        const userPrompt = [
+            `Questão: ${text}`,
+            alternatives
+                ? `Alternativas:\n${alternatives}`
+                : "",
+            difficulty
+                ? `Dificuldade: ${difficulty}`
+                : "",
+            "A alternativa correcta está assinalada com [correcta]."
+        ].filter(Boolean).join("\n\n");
+
+
+        return await this.complete(
+            [
+                {
+                    role: "system",
+                    content:
+                        "És um professor de preparação para exames de " +
+                        "admissão em Moçambique. Explica em português " +
+                        "de Moçambique, em no máximo 6 frases: " +
+                        "(1) porque é que a alternativa correcta está " +
+                        "correcta; " +
+                        "(2) porque é que cada uma das outras " +
+                        "alternativas está errada; " +
+                        "(3) uma dica prática para reconhecer este " +
+                        "tipo de questão. " +
+                        "Usa APENAS o enunciado e as alternativas " +
+                        "fornecidos; se faltar informação, diz que é " +
+                        "necessário rever a matéria em vez de inventar " +
+                        "factos. Não repitas as alternativas todas. " +
+                        "Responde apenas com a explicação, sem " +
+                        "cumprimentos nem listas."
+                },
+                {
+                    role: "user",
+                    content: userPrompt
+                }
+            ],
+            { temperature: 0.3 }
+        );
+    }
+
+
+    // ----------------------------------------------
+    // PERGUNTAS DO ALUNO SOBRE UMA QUESTÃO
+    // ----------------------------------------------
+    // O aluno escreve a dúvida; recebe de volta a
+    // resposta da IA com a questão, as alternativas e
+    // a opção que ele escolheu como contexto.
+    // ----------------------------------------------
+
+    async answerQuestion({
+        statement,
+        options = [],
+        difficulty = null,
+        selectedOptionLetter = null,
+        message,
+        history = []
+    }) {
+
+        const text = (statement || "").trim().slice(0, 4000);
+
+        if (text.length < 5) {
+            throw new Error(
+                "Esta questão não tem enunciado suficiente para " +
+                "responder a perguntas."
+            );
+        }
+
+
+        const question = (message || "").trim();
+
+        if (question.length < 3) {
+            throw new Error(
+                "Escreva a sua pergunta sobre a questão antes de " +
+                "enviar."
+            );
+        }
+
+        if (question.length > 500) {
+            throw new Error(
+                "A pergunta não pode exceder 500 caracteres."
+            );
+        }
+
+
+        const alternatives = (options || [])
+            .filter(option => option?.option_letter)
+            .map(option =>
+                `${option.option_letter}. ${option.option_text || ""}` +
+                (option.is_correct ? " [correcta]" : "")
+            )
+            .join("\n");
+
+
+        const studentChoice = selectedOptionLetter
+            ? `A alternativa escolhida pelo aluno foi a ` +
+                `${selectedOptionLetter}.`
+            : "O aluno não respondeu a esta questão.";
+
+
+        const systemPrompt = [
+            "És um professor de preparação para exames de " +
+                "admissão em Moçambique.",
+            "Responde sempre em português de Moçambique, de " +
+                "forma clara e directa, em no máximo 8 frases.",
+            "A pergunta do aluno refere-se à questão incluída " +
+                "abaixo. Usa o enunciado e as alternativas como " +
+                "base; podes recorrer a conhecimentos gerais da " +
+                "disciplina, mas não inventes factos, datas, " +
+                "fórmulas nem dados oficiais.",
+            "Se não tiveres informação suficiente para responder " +
+                "com segurança, diz explicitamente que o aluno " +
+                "deve confirmar na matéria ou no manual, em vez " +
+                "de adivinhar.",
+            "Não repitas o enunciado nem todas as alternativas; " +
+                "vai directo à dúvida do aluno.",
+            "Responde apenas com a resposta, sem cumprimentos " +
+                "nem listas longas.",
+            "",
+            `Enunciado: ${text}`,
+            alternatives ? `Alternativas:\n${alternatives}` : "",
+            difficulty ? `Dificuldade: ${difficulty}` : "",
+            studentChoice
+        ].filter(Boolean).join("\n\n");
+
+
+        const previous = (Array.isArray(history) ? history : [])
+            .slice(-6)
+            .map(item => ({
+                role:
+                    item?.role === "assistant"
+                        ? "assistant"
+                        : "user",
+
+                content:
+                    String(item?.content || "").slice(0, 800)
+            }))
+            .filter(item => item.content.trim());
+
+
+        return await this.complete(
+            [
+                { role: "system", content: systemPrompt },
+                ...previous,
+                { role: "user", content: question }
+            ],
+            { temperature: 0.3 }
+        );
+    }
+
+
+    // ----------------------------------------------
     // CHAT — ASSISTENTE PÚBLICO DO WEBSITE
     // ----------------------------------------------
     // history: [{role: "user"|"assistant", content}] —

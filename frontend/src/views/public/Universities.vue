@@ -1,6 +1,13 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import api from "../../services/api.js";
+import { resolveUploadUrl } from "../../services/media.js";
+import PublicAuthModal from "../../components/public/PublicAuthModal.vue";
+
+const route = useRoute();
+const router = useRouter();
+const authOpen = ref(false);
 
 /*
 |--------------------------------------------------------------------------
@@ -16,6 +23,8 @@ const loading = ref(false);
 const error = ref("");
 
 const search = ref("");
+const selectedFilter = ref("all");
+const moreFiltersOpen = ref(false);
 
 const selectedUniversity = ref(null);
 const selectedCourse = ref(null);
@@ -28,6 +37,9 @@ const loadingSubjects = ref({});
 
 const showUniversityPanel = ref(false);
 
+const openAuth = () => { authOpen.value = true; };
+const goAfterAuth = () => { authOpen.value = false; router.push({ name: "ClientDashboard" }); };
+
 /*
 |--------------------------------------------------------------------------
 | UNIVERSIDADES FILTRADAS
@@ -36,17 +48,19 @@ const showUniversityPanel = ref(false);
 
 const filteredUniversities = computed(() => {
     const term = search.value.trim().toLowerCase();
-
-    if (!term) {
-        return universities.value;
-    }
-
     return universities.value.filter((university) => {
-        return (
+        const matchesSearch = !term || (
             university.name?.toLowerCase().includes(term) ||
             university.short_name?.toLowerCase().includes(term) ||
-            university.description?.toLowerCase().includes(term)
+            university.description?.toLowerCase().includes(term) ||
+            university.website?.toLowerCase().includes(term)
         );
+
+        const matchesFilter = selectedFilter.value === "all" ||
+            (selectedFilter.value === "editais" && editaisOf(university.id).length > 0) ||
+            (selectedFilter.value === "website" && Boolean(university.website));
+
+        return matchesSearch && matchesFilter;
     });
 });
 
@@ -123,11 +137,7 @@ const editalUrl = (edital) => {
 */
 
 const getUniversityLogo = (university) => {
-    if (university.logo) {
-        return university.logo;
-    }
-
-    return null;
+    return resolveUploadUrl(university?.logo);
 };
 
 /*
@@ -328,6 +338,10 @@ onMounted(() => {
 
     loadEditais();
 
+    if (String(route.query.auth || "") === "1") {
+        authOpen.value = true;
+    }
+
     document.addEventListener(
         "keydown",
         handleEscape
@@ -346,6 +360,7 @@ onMounted(() => {
 
             <div class="hero-decoration hero-decoration-one"></div>
             <div class="hero-decoration hero-decoration-two"></div>
+            <div class="hero-landmark" aria-hidden="true"><i class="bi bi-bank2"></i></div>
 
             <div class="container position-relative">
 
@@ -353,18 +368,13 @@ onMounted(() => {
 
                     <div class="col-lg-9">
 
-                        <div class="hero-icon">
-                            <i class="bi bi-mortarboard-fill"></i>
-                        </div>
-
                         <span class="hero-badge">
-                            <i class="bi bi-buildings me-2"></i>
+                            <i class="bi bi-bank me-2"></i>
                             UNIVERSIDADES
                         </span>
 
                         <h1 class="hero-title">
-                            Encontre a universidade
-                            <span>certa para si</span>
+                            Encontre a universidade certa para si
                         </h1>
 
                         <p class="hero-description">
@@ -378,29 +388,54 @@ onMounted(() => {
 
                 <!-- PESQUISA -->
 
-                <div class="row justify-content-center mt-4">
+                <div class="row justify-content-center mt-3">
 
-                    <div class="col-lg-7 col-md-9">
+                    <div class="col-lg-8 col-md-10">
 
-                        <div class="hero-search">
+                        <form class="hero-search" @submit.prevent>
 
                             <i class="bi bi-search"></i>
 
                             <input
                                 v-model="search"
                                 type="text"
-                                placeholder="Pesquisar universidade, sigla ou nome..."
+                                placeholder="Pesquisar universidade, curso ou nome..."
+                                aria-label="Pesquisar universidade, curso ou nome"
                             />
+
+                            <button
+                                type="submit"
+                                class="search-submit"
+                            >
+                                Pesquisar
+                            </button>
 
                             <button
                                 v-if="search"
                                 type="button"
+                                class="search-clear"
                                 @click="search = ''"
                                 title="Limpar pesquisa"
+                                aria-label="Limpar pesquisa"
                             >
                                 <i class="bi bi-x-lg"></i>
                             </button>
 
+                        </form>
+
+                        <div class="university-filter-pills" aria-label="Filtros de universidades">
+                            <button :class="{ active: selectedFilter === 'all' }" @click="selectedFilter = 'all'">
+                                <i class="bi bi-collection"></i> Todas
+                            </button>
+                            <button :class="{ active: selectedFilter === 'editais' }" @click="selectedFilter = 'editais'">
+                                <i class="bi bi-file-earmark-pdf"></i> Com editais
+                            </button>
+                            <button class="filter-toggle" :class="{ active: moreFiltersOpen }" @click="moreFiltersOpen = !moreFiltersOpen">
+                                <i class="bi bi-sliders"></i> Mais filtros <i class="bi bi-chevron-down"></i>
+                            </button>
+                            <button v-if="moreFiltersOpen" :class="{ active: selectedFilter === 'website' }" @click="selectedFilter = 'website'">
+                                <i class="bi bi-link-45deg"></i> Com site oficial
+                            </button>
                         </div>
 
                     </div>
@@ -562,13 +597,13 @@ onMounted(() => {
 
                 <div
                     v-else
-                    class="row g-4"
+                    class="universities-grid"
                 >
 
                     <div
                         v-for="university in filteredUniversities"
                         :key="university.id"
-                        class="col-xl-4 col-lg-4 col-md-6"
+                        class="university-grid-item"
                     >
 
                         <article
@@ -629,75 +664,24 @@ onMounted(() => {
                                     {{ university.name }}
                                 </h3>
 
-                                <p
-                                    v-if="university.description"
-                                    class="university-description"
-                                >
-                                    {{ university.description }}
-                                </p>
-
-                                <p
-                                    v-else
-                                    class="university-description"
-                                >
-                                    Explore os cursos,
-                                    disciplinas e oportunidades
-                                    desta universidade.
-                                </p>
-
-
-                                <!-- INFORMAÇÕES RÁPIDAS -->
-
-                                <div class="quick-info">
-
-                                    <div>
-                                        <i class="bi bi-mortarboard"></i>
-                                        <span>Cursos</span>
-                                    </div>
-
-                                    <div>
-                                        <i class="bi bi-book"></i>
-                                        <span>Disciplinas</span>
-                                    </div>
-
-                                    <div>
-                                        <i class="bi bi-file-earmark-text"></i>
-                                        <span>Exames</span>
-                                    </div>
-
-                                    <!-- EDITAIS -->
-
+                                <div class="university-card-meta">
+                                    <span>
+                                        <i class="bi bi-geo-alt"></i>
+                                        {{ university.province || university.city || "Moçambique" }}
+                                    </span>
+                                    <span>
+                                        <i class="bi bi-file-earmark-pdf"></i>
+                                        {{ editaisOf(university.id).length }} edital{{ editaisOf(university.id).length === 1 ? "" : "s" }}
+                                    </span>
                                     <a
-                                        v-if="editaisOf(university.id).length"
-                                        :href="editalUrl(editaisOf(university.id)[0])"
+                                        v-if="university.website"
+                                        :href="getWebsite(university.website)"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="quick-info-item quick-info-edital"
-                                        :title="editaisOf(university.id)[0].title"
                                         @click.stop
                                     >
-                                        <i class="bi bi-file-earmark-pdf"></i>
-
-                                        <span>
-                                            Editais
-
-                                            <span
-                                                v-if="editaisOf(university.id).length > 1"
-                                                class="edital-count"
-                                            >
-                                                {{ editaisOf(university.id).length }}
-                                            </span>
-                                        </span>
+                                        <i class="bi bi-box-arrow-up-right"></i> Site oficial
                                     </a>
-
-                                    <div
-                                        v-else
-                                        class="quick-info-item quick-info-edital disabled"
-                                    >
-                                        <i class="bi bi-file-earmark-pdf"></i>
-                                        <span>Editais</span>
-                                    </div>
-
                                 </div>
 
                             </div>
@@ -706,15 +690,10 @@ onMounted(() => {
                             <!-- FOOTER -->
 
                             <div class="university-card-footer">
-
-                                <span>
-                                    Explorar universidade
-                                </span>
-
-                                <span class="explore-icon">
+                                <button type="button" class="university-card-action" @click.stop="openUniversity(university)">
+                                    Ver cursos
                                     <i class="bi bi-arrow-right"></i>
-                                </span>
-
+                                </button>
                             </div>
 
                         </article>
@@ -762,13 +741,17 @@ onMounted(() => {
 
                                         <img
                                             v-if="
-                                                selectedUniversity?.logo
+                                                getUniversityLogo(
+                                                    selectedUniversity
+                                                )
                                             "
                                             :src="
-                                                selectedUniversity.logo
+                                                getUniversityLogo(
+                                                    selectedUniversity
+                                                )
                                             "
                                             :alt="
-                                                selectedUniversity.name
+                                                selectedUniversity?.name
                                             "
                                         />
 
@@ -1136,7 +1119,12 @@ onMounted(() => {
                                                     :key="
                                                         subject.id
                                                     "
-                                                    class="subject-card"
+                                                    class="subject-card subject-card-locked"
+                                                    role="button"
+                                                    tabindex="0"
+                                                    title="Crie conta para acessar esta disciplina"
+                                                    @click="openAuth"
+                                                    @keydown.enter="openAuth"
                                                 >
 
                                                     <div
@@ -1282,6 +1270,14 @@ onMounted(() => {
 
         </Transition>
 
+        <PublicAuthModal
+            :open="authOpen"
+            title="Crie a sua conta para abrir a disciplina"
+            message="Registe-se ou entre para ver as disciplinas, os materiais de apoio e praticar os exames desta universidade."
+            @close="authOpen = false"
+            @authenticated="goAfterAuth"
+        />
+
     </div>
 </template>
 
@@ -1306,117 +1302,108 @@ onMounted(() => {
 .universities-hero {
     position: relative;
     overflow: hidden;
-    padding: 100px 0 80px;
+    padding: 34px 0 28px;
     background:
-        radial-gradient(
-            circle at 10% 20%,
-            rgba(13, 110, 253, 0.18),
-            transparent 35%
-        ),
-        radial-gradient(
-            circle at 90% 80%,
-            rgba(111, 66, 193, 0.16),
-            transparent 35%
-        ),
-        linear-gradient(
-            135deg,
-            #071a35 0%,
-            #0b2d59 50%,
-            #102f5d 100%
-        );
-    color: #ffffff;
+        radial-gradient(ellipse at 82% 100%, rgba(75, 177, 180, .16), transparent 33%),
+        linear-gradient(120deg, #edf7fc 0%, #dfeff8 58%, #e8f5fa 100%);
+    color: #173653;
 }
 
 .hero-decoration {
     position: absolute;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.5);
     pointer-events: none;
 }
 
 .hero-decoration-one {
     width: 420px;
     height: 420px;
-    top: -220px;
-    left: -160px;
+    top: -260px;
+    left: -210px;
+    background: rgba(98, 180, 218, .08);
 }
 
 .hero-decoration-two {
     width: 500px;
     height: 500px;
-    right: -230px;
-    bottom: -280px;
+    right: -250px;
+    bottom: -330px;
+    background: rgba(53, 176, 157, .08);
+}
+
+.hero-landmark {
+    position: absolute;
+    right: 8%;
+    bottom: -28px;
+    color: #398bb1;
+    font-size: 10rem;
+    opacity: .11;
+    pointer-events: none;
 }
 
 .hero-icon {
-    width: 72px;
-    height: 72px;
-    margin: 0 auto 20px;
-    border-radius: 22px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 10px;
+    border-radius: 14px;
+    background: #fff4e9;
+    border: 1px solid #f3c9a6;
+    color: #e78335;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 2rem;
-    backdrop-filter: blur(10px);
+    font-size: 1.35rem;
 }
 
 .hero-badge {
     display: inline-flex;
     align-items: center;
-    padding: 8px 16px;
+    padding: 7px 14px;
     border-radius: 50px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    font-size: 0.78rem;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid #d2e4ed;
+    color: #2d607e;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
-    margin-bottom: 18px;
+    margin-bottom: 11px;
 }
 
 .hero-title {
-    font-size: clamp(2.2rem, 5vw, 4rem);
-    line-height: 1.1;
+    font-size: clamp(2rem, 3.2vw, 2.7rem);
+    line-height: 1.14;
     font-weight: 800;
-    letter-spacing: -0.04em;
-    margin-bottom: 20px;
-}
-
-.hero-title span {
-    display: block;
-    background: linear-gradient(
-        90deg,
-        #ffffff,
-        #9ec5fe
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.035em;
+    color: #142f4c;
+    margin-bottom: 7px;
 }
 
 .hero-description {
     max-width: 680px;
     margin: 0 auto;
-    color: rgba(255, 255, 255, 0.75);
-    font-size: 1.08rem;
-    line-height: 1.8;
+    color: #5d7482;
+    font-size: 0.96rem;
+    line-height: 1.55;
 }
 
 .hero-search {
-    height: 62px;
+    height: 54px;
     display: flex;
     align-items: center;
     position: relative;
     background: #ffffff;
-    border-radius: 16px;
-    padding: 0 18px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+    border: 1px solid #d6e4eb;
+    border-radius: 14px;
+    padding: 0 7px 0 16px;
+    box-shadow: 0 9px 24px rgba(35, 77, 104, 0.10);
 }
 
 .hero-search > i {
     color: #6c757d;
-    font-size: 1.2rem;
-    margin-right: 13px;
+    font-size: 1.05rem;
+    margin-right: 12px;
+    color: #65819a;
 }
 
 .hero-search input {
@@ -1425,7 +1412,7 @@ onMounted(() => {
     border: 0;
     outline: 0;
     color: #212529;
-    font-size: 0.98rem;
+    font-size: 0.9rem;
     background: transparent;
 }
 
@@ -1434,12 +1421,69 @@ onMounted(() => {
 }
 
 .hero-search button {
-    width: 34px;
-    height: 34px;
+    flex: 0 0 auto;
+}
+
+.hero-search .search-submit {
+    height: 42px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 10px;
+    color: #fff;
+    background: #1682b7;
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+.hero-search .search-submit:hover {
+    background: #126f9e;
+}
+
+.hero-search .search-clear {
+    width: 30px;
+    height: 30px;
+    margin-left: 6px;
     border: 0;
     border-radius: 50%;
-    background: #f1f3f5;
-    color: #6c757d;
+    color: #718397;
+    background: #eef4f7;
+}
+
+.university-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.university-filter-pills button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 7px 14px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: #49647c;
+    background: rgba(255,255,255,.82);
+    font-size: .76rem;
+    font-weight: 650;
+    box-shadow: 0 3px 10px rgba(35,77,104,.04);
+    transition: .18s ease;
+}
+
+.university-filter-pills button:hover,
+.university-filter-pills button.active {
+    border-color: #c6e0ed;
+    color: #23698f;
+    background: #fff;
+    box-shadow: 0 5px 14px rgba(35,77,104,.09);
+}
+
+.university-filter-pills .filter-toggle .bi-chevron-down {
+    margin-left: 2px;
+    font-size: .65rem;
 }
 
 /*
@@ -1449,54 +1493,61 @@ onMounted(() => {
 */
 
 .universities-content {
-    padding: 75px 0 100px;
+    padding: 32px 0 56px;
 }
 
 .section-heading {
-    margin-bottom: 35px;
+    margin-bottom: 18px;
 }
 
 .section-label {
     display: inline-flex;
     align-items: center;
-    color: #0d6efd;
-    font-size: 0.76rem;
+    color: #2d607e;
+    font-size: 0.73rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     margin-bottom: 10px;
 }
 
 .section-heading h2 {
-    font-size: clamp(1.8rem, 3vw, 2.5rem);
+    font-size: clamp(1.35rem, 2vw, 1.7rem);
     font-weight: 800;
-    color: #172033;
-    margin-bottom: 8px;
+    color: #173653;
+    margin-bottom: 5px;
 }
 
 .section-heading p {
-    color: #6c757d;
+    color: #718397;
+    font-size: .88rem;
     margin-bottom: 0;
 }
 
 .university-counter {
     display: flex;
     align-items: baseline;
-    gap: 7px;
-    padding: 11px 17px;
-    border-radius: 12px;
+    gap: 9px;
+    padding: 9px 14px;
+    border-radius: 16px;
     background: #ffffff;
     border: 1px solid #e9edf3;
-    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 5px 16px rgba(35, 77, 104, 0.05);
 }
 
 .university-counter strong {
-    color: #0d6efd;
-    font-size: 1.4rem;
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 9px;
+    color: #23698f;
+    background: #e5f2f8;
+    font-size: 1rem;
 }
 
 .university-counter span {
-    color: #6c757d;
-    font-size: 0.85rem;
+    color: #718397;
+    font-size: 0.78rem;
 }
 
 /*
@@ -1507,12 +1558,15 @@ onMounted(() => {
 
 .university-card {
     height: 100%;
+    min-height: 190px;
+    display: flex;
+    flex-direction: column;
     background: #ffffff;
     border: 1px solid #e9edf3;
-    border-radius: 22px;
+    border-radius: 16px;
     overflow: hidden;
     cursor: pointer;
-    box-shadow: 0 7px 25px rgba(20, 36, 60, 0.05);
+    box-shadow: 0 7px 22px rgba(35, 77, 104, 0.065);
     transition:
         transform 0.25s ease,
         box-shadow 0.25s ease,
@@ -1520,29 +1574,29 @@ onMounted(() => {
 }
 
 .university-card:hover {
-    transform: translateY(-7px);
-    border-color: rgba(13, 110, 253, 0.25);
+    transform: translateY(-3px);
+    border-color: rgba(45, 96, 126, 0.25);
     box-shadow: 0 18px 45px rgba(20, 36, 60, 0.11);
 }
 
 .university-card-top {
-    min-height: 150px;
-    padding: 25px;
+    min-height: 62px;
+    padding: 14px 16px 0;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     background:
         linear-gradient(
             135deg,
-            #f7faff,
-            #eef5ff
+            #ffffff,
+            #ffffff
         );
 }
 
 .university-logo-wrapper {
-    width: 82px;
-    height: 82px;
-    border-radius: 20px;
+    width: 50px;
+    height: 50px;
+    border-radius: 12px;
     background: #ffffff;
     border: 1px solid #e4eaf2;
     display: flex;
@@ -1560,14 +1614,14 @@ onMounted(() => {
 }
 
 .university-logo-placeholder {
-    color: #0d6efd;
-    font-size: 2rem;
+    color: #e78335;
+    font-size: 1.45rem;
 }
 
 .university-status {
     padding: 6px 10px;
     border-radius: 50px;
-    background: #ffffff;
+    background: #e5f7ee;
     color: #198754;
     font-size: 0.7rem;
     font-weight: 700;
@@ -1575,124 +1629,104 @@ onMounted(() => {
 }
 
 .university-card-body {
-    padding: 25px;
+    padding: 7px 16px 12px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
 }
 
 .university-short-name {
-    color: #0d6efd;
-    font-size: 0.72rem;
+    color: #526f88;
+    font-size: 0.73rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    margin-bottom: 7px;
+    margin-bottom: 4px;
 }
 
 .university-card-body h3 {
-    color: #172033;
-    font-size: 1.3rem;
+    color: #173653;
+    font-size: 1rem;
     font-weight: 750;
-    line-height: 1.35;
-    margin-bottom: 10px;
-}
-
-.university-description {
-    color: #6c757d;
-    font-size: 0.88rem;
-    line-height: 1.65;
+    line-height: 1.2;
+    margin-bottom: 9px;
     display: -webkit-box;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    min-height: 4.3em;
 }
 
-.quick-info {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 7px;
-    margin-top: 20px;
+.university-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px 13px;
+    color: #718397;
+    font-size: .73rem;
 }
 
-.quick-info div,
-.quick-info a {
-    padding: 9px 5px;
-    border-radius: 10px;
-    background: #f7f9fc;
-    text-align: center;
+.university-card-meta span,
+.university-card-meta a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: inherit;
+    white-space: nowrap;
 }
 
-.quick-info a {
-    display: block;
+.university-card-meta i {
+    color: #55748e;
+    font-size: .82rem;
+}
+
+.university-card-meta a {
+    color: #55748e;
     text-decoration: none;
-    cursor: pointer;
-    transition: 0.2s ease;
 }
 
-.quick-info a:hover {
-    background: #eef4ff;
-}
-
-.quick-info .disabled {
-    opacity: 0.45;
-}
-
-.quick-info-edital i {
-    color: #dc3545;
-}
-
-.quick-info a.quick-info-edital:hover i {
-    color: #dc3545;
-}
-
-.edital-count {
-    display: inline-block;
-    min-width: 17px;
-    padding: 1px 5px;
-    margin-left: 4px;
-    border-radius: 20px;
-    background: #dc3545;
-    color: #fff;
-    font-size: 0.6rem;
-    font-weight: 700;
-}
-
-.quick-info i {
-    display: block;
-    color: #0d6efd;
-    margin-bottom: 3px;
-}
-
-.quick-info span {
-    color: #6c757d;
-    font-size: 0.68rem;
-    font-weight: 600;
+.university-card-meta a:hover {
+    color: #1682b7;
 }
 
 .university-card-footer {
-    padding: 17px 25px;
-    border-top: 1px solid #edf0f4;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: #0d6efd;
-    font-size: 0.86rem;
-    font-weight: 700;
+    padding: 0 16px 14px;
 }
 
-.explore-icon {
-    width: 35px;
-    height: 35px;
-    border-radius: 50%;
-    background: #eef5ff;
+.university-card-action {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: 0.2s ease;
+    position: relative;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 36px;
+    border: 0;
+    border-radius: 10px;
+    color: #287397;
+    background: #edf6fb;
+    font-size: .78rem;
+    font-weight: 750;
+    transition: .18s ease;
 }
 
-.university-card:hover .explore-icon {
-    background: #0d6efd;
-    color: #ffffff;
+.university-card-action i {
+    position: absolute;
+    right: 14px;
 }
+
+.university-card-action:hover {
+    color: #fff;
+    background: #1682b7;
+}
+
+.universities-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 16px;
+}
+
+.university-grid-item { min-width: 0; }
+
 
 /*
 |--------------------------------------------------------------------------
@@ -1748,7 +1782,7 @@ onMounted(() => {
 
 .empty-icon {
     background: #eef5ff;
-    color: #0d6efd;
+    color: #2d607e;
 }
 
 /*
@@ -1783,7 +1817,7 @@ onMounted(() => {
         linear-gradient(
             135deg,
             #071a35,
-            #0d6efd
+            #2d607e
         );
     color: #ffffff;
 }
@@ -1797,7 +1831,7 @@ onMounted(() => {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 1.6rem;
 }
 
@@ -1877,7 +1911,7 @@ onMounted(() => {
     flex-shrink: 0;
     border-radius: 12px;
     background: #eef5ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1905,7 +1939,7 @@ onMounted(() => {
     border-radius: 13px;
     background: #ffffff;
     border: 1px solid #e9edf3;
-    color: #0d6efd;
+    color: #2d607e;
     text-decoration: none;
     font-size: 0.85rem;
     font-weight: 650;
@@ -1927,7 +1961,7 @@ onMounted(() => {
 }
 
 .panel-section-heading span {
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.1em;
@@ -1991,8 +2025,8 @@ onMounted(() => {
 }
 
 .course-active {
-    border-color: rgba(13, 110, 253, 0.35);
-    box-shadow: 0 7px 20px rgba(13, 110, 253, 0.07);
+    border-color: rgba(45, 96, 126, 0.35);
+    box-shadow: 0 7px 20px rgba(45, 96, 126, 0.07);
 }
 
 .course-header {
@@ -2013,7 +2047,7 @@ onMounted(() => {
     flex-shrink: 0;
     border-radius: 13px;
     background: #eef5ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2025,7 +2059,7 @@ onMounted(() => {
 }
 
 .course-code {
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.67rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -2090,13 +2124,24 @@ onMounted(() => {
     border-radius: 11px;
 }
 
+.subject-card-locked {
+    cursor: pointer;
+    transition: 0.18s ease;
+}
+
+.subject-card-locked:hover {
+    border-color: #9cc9c2;
+    background: #f6fbfa;
+    transform: translateY(-2px);
+}
+
 .subject-number {
     width: 32px;
     height: 32px;
     flex-shrink: 0;
     border-radius: 9px;
     background: #eef5ff;
-    color: #0d6efd;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2135,7 +2180,7 @@ onMounted(() => {
         linear-gradient(
             135deg,
             #071a35,
-            #0d6efd
+            #2d607e
         );
     color: #ffffff;
 }
@@ -2232,19 +2277,19 @@ onMounted(() => {
 @media (max-width: 768px) {
 
     .universities-hero {
-        padding: 70px 0 55px;
+        padding: 30px 0 24px;
     }
 
     .hero-title {
-        font-size: 2.2rem;
+        font-size: clamp(1.7rem, 5vw, 2.15rem);
     }
 
     .universities-content {
-        padding: 50px 0 70px;
+        padding: 32px 0 48px;
     }
 
     .university-card-top {
-        min-height: 135px;
+        min-height: 62px;
     }
 
     .university-panel-header {
@@ -2280,24 +2325,48 @@ onMounted(() => {
     .university-panel-footer span {
         display: none;
     }
+
+    .universities-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .university-card {
+        aspect-ratio: auto;
+        min-height: 215px;
+    }
 }
 
 @media (max-width: 480px) {
 
+    .universities-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .university-card {
+        min-height: 205px;
+    }
+
     .hero-search {
-        height: 56px;
+        height: 50px;
     }
 
     .university-card-body {
-        padding: 20px;
+        padding: 7px 14px 10px;
     }
 
     .university-card-footer {
-        padding: 15px 20px;
+        padding: 0 14px 12px;
     }
 
-    .quick-info span {
-        font-size: 0.61rem;
+    .hero-search .search-submit {
+        height: 38px;
+        padding: 0 12px;
+        font-size: .75rem;
+    }
+
+    .hero-landmark {
+        display: none;
     }
 }
 </style>

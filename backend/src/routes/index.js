@@ -21,7 +21,13 @@ import editalRoutes from "./editalRoutes.js";
 import studyMaterialRoutes from "./studyMaterialRoutes.js";
 import bulkUploadRoutes from "./bulkUploadRoutes.js";
 import contactRoutes from "./contactRoutes.js";
+import subscriptionRoutes from "./subscriptionRoutes.js";
 import assistantRoutes from "./assistantRoutes.js";
+import panelRoutes from "./panelRoutes.js";
+import scholarshipRoutes from "./scholarshipRoutes.js";
+import cvRoutes from "./cvRoutes.js";
+import publicRoutes from "./publicRoutes.js";
+import promoVideoRoutes from "./promoVideoRoutes.js";
 
 
 const router = express.Router();
@@ -49,7 +55,13 @@ router.use("/editais",editalRoutes);
 router.use("/study-material",studyMaterialRoutes);
 router.use("/bulk-upload",bulkUploadRoutes);
 router.use("/contact",contactRoutes);
+router.use("/subscriptions",subscriptionRoutes);
 router.use("/assistant",assistantRoutes);
+router.use("/panels",panelRoutes);
+router.use("/scholarships",scholarshipRoutes);
+router.use("/cv",cvRoutes);
+router.use("/public",publicRoutes);
+router.use("/promo-videos",promoVideoRoutes);
 
 
 

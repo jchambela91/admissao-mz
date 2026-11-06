@@ -4,30 +4,15 @@ import path from "path";
 import jwt from "jsonwebtoken";
 import routes from "./routes/index.js"
 import studentAnswerRoutes from "./routes/studentAnswerRoutes.js";
+import adminSessionService from "./services/adminSessionService.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({extended: true}));
 
-// ======================================================
-// /uploads — controlo de acesso
-//
-// O directório src/uploads guarda coisas com níveis de
-// confiança diferentes:
-//   - imagens de questões (raiz) — os alunos veem-no
-//     durante o exame, têm de ficar públicas;
-//   - fotos de perfil (raiz) — admin;
-//   - PDFs de exames e GABARITOS (subdirs exams/ e
-//     bulk/) — NUNCA podem ser públicos (o gabarito
-//     seria uma fuga de respostas com filename adivinhável).
-//
-// Os alunos acedem ao enunciado pela rota autenticada
-// GET /api/exams/:examId/document. Isto bloqueia o
-// subdir exams/ sem token de admin e mantém o resto
-// legítimo como estava.
-// ======================================================
-const uploadsGuard = (req, res, next) => {
+
+const uploadsGuard = async (req, res, next) => {
 
     // Caminho normalizado, sem query/fragmento, sempre
     // com barras à frente ("exams/../x" -> "x").
@@ -73,6 +58,16 @@ const uploadsGuard = (req, res, next) => {
                 jwt.verify(candidate, process.env.JWT_SECRET);
 
             if (Number(decoded?.role_id) === 1) {
+                /*
+                 * O download de um PDF também respeita a sessão: um
+                 * link ?token= copiado deixa de funcionar depois do
+                 * logout ou da inatividade.
+                 */
+                const session =
+                    await adminSessionService.assertActive(decoded.jti);
+
+                await adminSessionService.touch(session);
+
                 return next();
             }
         } catch (error) {

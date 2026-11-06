@@ -1,6 +1,9 @@
 import ExamService  from "../services/examService.js";
 import ExamDocumentService from "../services/examDocumentService.js";
+import SolvedExamService from "../services/solvedExamService.js";
+import panelAccessService from "../services/panelAccessService.js";
 import { validateAndPublishExam } from "../services/bulkUploadService.js";
+import ExamImportService from "../services/examImportService.js";
 
 
 class ExamController {
@@ -129,6 +132,19 @@ class ExamController {
 
     }
 
+    async deactivate(req, res) {
+        try {
+            const exam = await ExamService.deactivate(req.params.id);
+            return res.json({
+                success: true,
+                message: "Exame inactivado com sucesso.",
+                exam
+            });
+        } catch (error) {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+    }
+
     async publish(req, res) {
 
     try {
@@ -161,6 +177,42 @@ class ExamController {
 
     }
 
+    async importWithAnswers(req, res) {
+        try {
+            const examFile =
+                req.files?.exam?.[0] || null;
+
+            const answerFile =
+                req.files?.answer_key?.[0] || null;
+
+
+            const report =
+                await ExamImportService.importWithAnswers(
+                    req.params.examId,
+                    examFile,
+                    answerFile
+                );
+
+
+            return res.json({
+                success: true,
+                message: report.publicado
+                    ? "Exame corrigido, gravado e publicado."
+                    : "Exame processado. Ficou em revisão porque faltam respostas do gabarito.",
+                report
+            });
+
+        } catch (error) {
+
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+
+        }
+    }
+
+
     async validateAndPublish(req, res) {
         try {
             const exam = await validateAndPublishExam(
@@ -177,6 +229,61 @@ class ExamController {
                 success: false,
                 message: error.message
             });
+        }
+    }
+
+    // =================================================
+    // PACOTE DE EXAMES RESOLVIDOS (ZIP)
+    // Junta os PDFs de respostas de todos os exames de
+    // um cartão (disciplina + universidade). Exige o
+    // mesmo acesso pago do download individual.
+    // =================================================
+
+    async solvedBundle(req, res) {
+        try {
+            await panelAccessService.requireAccess(
+                req.client.id,
+                "solved_exams"
+            );
+
+            const examIds = String(req.query.exam_ids || "")
+                .split(",")
+                .map((value) => Number(value.trim()))
+                .filter((value) => Number.isInteger(value) && value > 0)
+                .slice(0, 200);
+
+            if (!examIds.length) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Indique os exames a incluir no pacote."
+                });
+            }
+
+            const bundle = await SolvedExamService.buildBundle(examIds);
+
+            if (!bundle) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Não há exames resolvidos para esta disciplina."
+                });
+            }
+
+            res.set("Content-Type", "application/zip");
+            res.set("Content-Length", String(bundle.buffer.length));
+            res.set(
+                "Content-Disposition",
+                `attachment; filename="${bundle.fileName}"`
+            );
+
+            return res.send(bundle.buffer);
+
+        } catch (error) {
+            return res
+                .status(error.status || 500)
+                .json({
+                    success: false,
+                    message: error.message
+                });
         }
     }
 
@@ -248,6 +355,40 @@ class ExamController {
     }
 
 }
+
+
+    // ==================================================
+    // EXAMES RESOLVIDOS (PAINEL PAGO)
+    //
+    // Lista os exames publicados que trazem caderno de
+    // respostas. A lista é pública dentro da área do
+    // aluno; os PDFs só são entregues a quem tem o
+    // acesso confirmado (ver streamSolvedDocument).
+    // ==================================================
+
+    async solved(req, res) {
+        try {
+
+            const exams =
+                await SolvedExamService.listForClient();
+
+            return res.json({
+                success: true,
+                exams
+            });
+
+        } catch (error) {
+
+            return res
+                .status(400)
+                .json({
+                    success: false,
+                    message: error.message
+                });
+
+        }
+
+    }
 
 }
 

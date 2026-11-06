@@ -31,6 +31,11 @@ const Faculty = sequelize.define(
             allowNull: true
         },
 
+        location: {
+            type: DataTypes.STRING(120),
+            allowNull: true
+        },
+
         status: {
             type: DataTypes.BOOLEAN,
             allowNull: false,

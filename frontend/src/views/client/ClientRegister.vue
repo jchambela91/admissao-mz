@@ -1,13 +1,19 @@
 <script setup>
-import { reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { onMounted, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useClientAuthStore } from "../../stores/clientAuthStore.js";
+import api from "../../services/api.js";
+import logoAdmissao from "../../assets/logo-admissao.jpeg";
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useClientAuthStore();
 
 const error = ref("");
 const success = ref("");
+
+const inviteToken = ref("");
+const referralNotice = ref("");
 
 const form = reactive({
 
@@ -19,6 +25,39 @@ const form = reactive({
 
     password: "",
     password_confirmation: ""
+});
+
+
+onMounted(async () => {
+
+    const token =
+        typeof route.query.ref === "string"
+            ? route.query.ref
+            : "";
+
+    if (!token) {
+        return;
+    }
+
+    try {
+
+        const response = await api.get(
+            `/client-auth/recommendations/invite/${encodeURIComponent(token)}`
+        );
+
+        inviteToken.value = token;
+
+        form.name = response.data?.name || form.name;
+        form.email = response.data?.email || form.email;
+
+        referralNotice.value = response.data?.referrer_name
+            ? `Convidado por ${response.data.referrer_name}. Complete o cadastro para aceitar o convite.`
+            : "Complete o cadastro para aceitar o convite.";
+
+    } catch (err) {
+
+        inviteToken.value = "";
+    }
 });
 
 
@@ -73,7 +112,8 @@ const submitRegister = async () => {
             phone: form.phone,
             email: form.email,
             profession: form.profession,
-            password: form.password
+            password: form.password,
+            referral: inviteToken.value || undefined
         });
 
 
@@ -107,10 +147,7 @@ const submitRegister = async () => {
         <div class="auth-wrapper">
 
             <div class="brand text-center mb-4">
-
-                <h1>
-                    ADMISSÃO MZ
-                </h1>
+                <img :src="logoAdmissao" alt="Admissão MZ — Preparação para o seu futuro" class="register-brand-logo">
 
                 <p>
                     Crie a sua conta de estudante
@@ -128,6 +165,16 @@ const submitRegister = async () => {
                 <p class="mb-4">
                     Preencha os seus dados para começar.
                 </p>
+
+
+                <!-- CONVITE DE RECOMENDAÇÃO -->
+
+                <div
+                    v-if="referralNotice"
+                    class="alert alert-info py-2"
+                >
+                    {{ referralNotice }}
+                </div>
 
 
                 <!-- ERROR -->
@@ -284,7 +331,7 @@ const submitRegister = async () => {
 
                     <button
                         type="submit"
-                        class="btn btn-primary btn-lg w-100"
+                        class="btn btn-primary btn-sm w-100"
                         :disabled="authStore.loading"
                     >
 
@@ -341,7 +388,7 @@ const submitRegister = async () => {
         linear-gradient(
             135deg,
             #f4f7fb,
-            #e9f0ff
+            #eaf4f8
         );
 }
 
@@ -355,6 +402,8 @@ const submitRegister = async () => {
     font-weight: 800;
     margin-bottom: 5px;
 }
+
+.register-brand-logo { width: 155px; height: 82px; object-fit: contain; }
 
 .brand p {
     color: #6c757d;

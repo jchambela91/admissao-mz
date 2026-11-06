@@ -1,4 +1,4 @@
-import {Exam,University,Subject,ExamDocument} from "../models/index.js";
+import {Exam,University,Subject,ExamDocument,ExamQuestion,Question,QuestionOption} from "../models/index.js";
 
 
 class ExamService {
@@ -188,7 +188,11 @@ class ExamService {
                     subjectId,
 
                 status:
-                    "published"
+                    "published",
+
+                // Exames só de catálogo não entram no treino.
+                catalog_only:
+                    false
 
             },
 
@@ -243,9 +247,17 @@ class ExamService {
         });
     }
 
-    async findAllPublished() {
+    async findAllPublished(options = {}) {
+        const where = { status: "published" };
+
+        // A lista de treino esconde os exames só de catálogo; o
+        // painel de exames resolvidos pede-os explicitamente.
+        if (!options.includeCatalogue) {
+            where.catalog_only = false;
+        }
+
         return await Exam.findAll({
-            where: { status: "published" },
+            where,
             include: [
                 {
                     model: University,
@@ -342,6 +354,12 @@ class ExamService {
         };
     }
 
+    async deactivate(id) {
+        const exam = await this.findById(id);
+        await exam.update({ status: "inactive" });
+        return await this.findById(id);
+    }
+
 
     // =====================================================
     // PUBLISH
@@ -353,8 +371,41 @@ class ExamService {
             await this.findById(id);
 
 
+        // Os totais derivam sempre das questões reais: um exame
+        // publicado nunca pode anunciar mais questões do que as
+        // que existem em exam_questions (era a origem dos
+        // cabeçalhos com 40 questões e só 34 lançadas).
+        const actualQuestions = await ExamQuestion.count({
+            where: { exam_id: exam.id }
+        });
+
+        const marksSum =
+            Number(
+                await ExamQuestion.sum("marks", {
+                    where: { exam_id: exam.id }
+                })
+            ) || actualQuestions;
+
         if (
-            exam.total_questions <= 0
+            Number(exam.total_questions) !== actualQuestions ||
+            Number(exam.total_marks) !== marksSum
+        ) {
+
+            await exam.update({
+                total_questions: actualQuestions,
+                total_marks: marksSum
+            });
+
+        }
+
+
+        // Catálogo de exames resolvidos: o produto é o PDF do
+        // caderno, por isso não há questões a validar.
+        const isCatalogue = Boolean(exam.catalog_only);
+
+        if (
+            exam.total_questions <= 0 &&
+            !isCatalogue
         ) {
 
             throw new Error(
@@ -367,13 +418,57 @@ class ExamService {
         if (
             Number(
                 exam.total_marks
-            ) <= 0
+            ) <= 0 &&
+            !isCatalogue
         ) {
 
             throw new Error(
                 "A pontuação total do exame é inválida"
             );
 
+        }
+
+
+        if (isCatalogue && actualQuestions === 0) {
+
+            await exam.update({ status: "published" });
+
+            return await this.findById(id);
+
+        }
+
+
+        // Não publicar exames sem gabarito: todas as
+        // questões precisam de pelo menos uma opção
+        // correcta, senão o aluno nunca consegue pontuar.
+        const questions = await ExamQuestion.findAll({
+            where: { exam_id: exam.id },
+            include: [
+                {
+                    model: Question,
+                    as: "question",
+                    attributes: ["id"],
+                    include: [
+                        {
+                            model: QuestionOption,
+                            as: "options",
+                            attributes: ["id", "is_correct"]
+                        }
+                    ]
+                }
+            ]
+        });
+
+        const withoutAnswer = questions.filter(
+            (item) => !(item.question?.options || []).some(
+                (option) => option.is_correct === true
+            )
+        );
+
+        if (withoutAnswer.length > 0) {
+            throw new Error(
+                `O exame tem ${withoutAnswer.length} questão(ões) sem gabarito. Aplique as respostas antes de publicar.`
+            );
         }
 
 

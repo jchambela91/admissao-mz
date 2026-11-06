@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { Client } from "../models/index.js";
+import recommendationService from "./recommendationService.js";
 
 class ClientAuthService {
 
@@ -35,25 +36,68 @@ class ClientAuthService {
             status: "active"
         });
 
+        const referral =
+            typeof data.referral === "string"
+                ? data.referral.trim()
+                : "";
+
+        if (referral) {
+
+            try {
+
+                await recommendationService.acceptInvite(
+                    referral,
+                    client
+                );
+
+            } catch (error) {
+
+                console.error(
+                    "Falha ao associar o convite de recomendação:",
+                    error.message
+                );
+            }
+        }
+
         return this.removePassword(client);
     }
 
 
-    async login(email, password) {
+    async login(identifier, password) {
 
-        if (!email || !password) {
+        if (!identifier || !password) {
             throw new Error(
-                "Email e password são obrigatórios."
+                "Indique o email ou o telemóvel e a password."
             );
         }
 
-        const client = await Client.findOne({
-            where: { email }
-        });
+        const value = String(identifier).trim();
+        let client = null;
+
+        if (value.includes("@")) {
+            client = await Client.findOne({
+                where: { email: value.toLowerCase() }
+            });
+        } else {
+            const digits = value.replace(/\D/g, "");
+            const national = digits.startsWith("258")
+                ? digits.slice(3)
+                : digits.startsWith("0")
+                    ? digits.slice(1)
+                    : digits;
+
+            if (/^8[2-7]\d{7}$/.test(national)) {
+                const clients = await Client.findAll();
+                client = clients.find((item) => {
+                    const digits = String(item.phone || "").replace(/\D/g, "");
+                    return digits === national || digits.endsWith(national);
+                }) || null;
+            }
+        }
 
         if (!client) {
             throw new Error(
-                "Email ou password incorretos."
+                "Email, telemóvel ou password incorretos."
             );
         }
 
@@ -80,6 +124,11 @@ class ClientAuthService {
             );
         }
 
+        return this.issueToken(client);
+    }
+
+
+    issueToken(client) {
         const secret = process.env.JWT_SECRET;
 
         if (!secret) {
@@ -107,15 +156,53 @@ class ClientAuthService {
 
 
     async findById(id) {
-
         const client = await Client.findByPk(id);
-
         if (!client) {
             return null;
-        }
-
+            }
         return this.removePassword(client);
     }
+
+    async updateProfile(id, data) {
+    const client = await Client.findByPk(id);
+
+    if (!client) {
+        throw new Error("Cliente não encontrado.");
+        }
+
+    const { name, address, phone, email, profession } = data;
+    // Validar campos obrigatórios
+    if (!name?.trim() || !address?.trim() || !phone?.trim() || !email?.trim()) {
+        throw new Error(
+            "Nome, morada, telefone e email são obrigatórios."
+        );
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    // Verificar se outro cliente já utiliza este email
+    const existingClient = await Client.findOne({
+        where: {
+            email: normalizedEmail
+        }
+    });
+
+    if (existingClient && Number(existingClient.id) !== Number(id)) {
+        throw new Error(
+            "Este email já está associado a outra conta."
+        );
+    }
+
+    // Atualizar apenas os campos permitidos
+    await client.update({
+        name: name.trim(),
+        address: address.trim(),
+        phone: phone.trim(),
+        email: normalizedEmail,
+        profession: profession?.trim() || null
+    });
+
+    return this.removePassword(client);
+}
 
 
     removePassword(client) {

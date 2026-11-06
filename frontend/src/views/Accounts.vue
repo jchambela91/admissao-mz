@@ -1885,7 +1885,7 @@ onMounted(async() => {
         );
 
     color:
-        #0d6efd;
+        #2d607e;
 
 }
 

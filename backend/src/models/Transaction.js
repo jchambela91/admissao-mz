@@ -46,7 +46,13 @@ const Transaction = sequelize.define(
 
         user_id: {
             type: DataTypes.INTEGER,
-            allowNull: false
+            allowNull: true
+        },
+
+        subscription_payment_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true,
+            unique: true
         },
      status: {
     type: DataTypes.ENUM("active", "cancelled"),

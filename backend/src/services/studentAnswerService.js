@@ -10,8 +10,18 @@ import {
     QuestionOption
 } from "../models/index.js";
 
+import AiExplanationService
+    from "./aiExplanationService.js";
+
 
 class StudentAnswerService {
+
+    constructor() {
+
+        // Pedidos simultâneos de explicação para a mesma
+        // questão partilham uma única chamada à IA.
+        this.explanationJobs = new Map();
+    }
 
 
     // =====================================================
@@ -176,7 +186,6 @@ class StudentAnswerService {
 
             }
 
-
             // =================================================
             // VALIDAR ALTERNATIVA
             // =================================================
@@ -304,31 +313,15 @@ class StudentAnswerService {
             // CONTAR QUESTÕES RESPONDIDAS
             // =================================================
 
-            const answeredQuestions =
-                await StudentAnswer.count({
-
-                    where: {
-
-                        exam_attempt_id:
-                            attemptId,
-
-                        selected_option_id: {
-                            [Op.ne]: null
-                        }
-
-                    },
-
-                    transaction
-
-                });
-
-
             await attempt.update(
                 {
-
-                    answered_questions:
-                        answeredQuestions
-
+                    answered_questions: await StudentAnswer.count({
+                        where: {
+                            exam_attempt_id: attemptId,
+                            selected_option_id: { [Op.ne]: null }
+                        },
+                        transaction
+                    })
                 },
                 {
                     transaction
@@ -351,7 +344,13 @@ class StudentAnswerService {
                     studentAnswer.selected_option_id,
 
                 answered_at:
-                    studentAnswer.answered_at
+                    studentAnswer.answered_at,
+
+                attempt_cancelled:
+                    false,
+
+                message:
+                    null
 
             };
 
@@ -898,6 +897,344 @@ class StudentAnswerService {
 
 
     // =====================================================
+    // EXPLICAÇÃO DE UMA RESPOSTA COM IA
+    // =====================================================
+    // Só depois do exame encerrado. O texto gerado é
+    // guardado em questions.explanation para não voltar a
+    // gastar chamadas à IA (e para o admin poder revê-lo).
+    // =====================================================
+
+    async explainQuestion(
+        attemptId,
+        clientId,
+        examQuestionId
+    ) {
+
+        const attempt =
+            await ExamAttempt.findOne({
+
+                where: {
+                    id: attemptId,
+                    client_id: clientId
+                }
+
+            });
+
+
+        if (!attempt) {
+
+            throw new Error(
+                "Tentativa não encontrada."
+            );
+
+        }
+
+
+        if (attempt.status === "in_progress") {
+
+            throw new Error(
+                "Termine o exame antes de pedir a explicação " +
+                "da resposta."
+            );
+
+        }
+
+
+        const examQuestion =
+            await ExamQuestion.findOne({
+
+                where: {
+                    id: examQuestionId,
+                    exam_id: attempt.exam_id
+                },
+
+                include: [
+                    {
+                        model: Question,
+                        as: "question",
+
+                        attributes: [
+                            "id",
+                            "statement",
+                            "type",
+                            "difficulty",
+                            "explanation"
+                        ],
+
+                        include: [
+                            {
+                                model: QuestionOption,
+                                as: "options",
+
+                                attributes: [
+                                    "id",
+                                    "option_letter",
+                                    "option_text",
+                                    "is_correct"
+                                ]
+                            }
+                        ]
+                    }
+                ]
+
+            });
+
+
+        if (!examQuestion || !examQuestion.question) {
+
+            throw new Error(
+                "Questão não pertence a este exame."
+            );
+
+        }
+
+
+        const question = examQuestion.question;
+
+
+        // Já existe explicação (do admin ou gerada antes)
+        // — devolve-se sem chamar a IA.
+        if (question.explanation && question.explanation.trim()) {
+
+            return {
+                explanation: question.explanation,
+                cached: true
+            };
+
+        }
+
+
+        const options =
+            (question.options || [])
+                .slice()
+                .sort((a, b) =>
+                    String(a.option_letter).localeCompare(
+                        String(b.option_letter)
+                    )
+                );
+
+
+        // Duas abas abertas na mesma questão: uma só chamada.
+        const jobKey = `question:${question.id}`;
+
+
+        if (this.explanationJobs.has(jobKey)) {
+
+            const explanation =
+                await this.explanationJobs.get(jobKey);
+
+            return {
+                explanation,
+                cached: true
+            };
+
+        }
+
+
+        const job = AiExplanationService
+            .generateAnswerExplanation({
+                statement: question.statement,
+                difficulty: question.difficulty,
+                options: options.map((option) => ({
+                    id: option.id,
+                    option_letter: option.option_letter,
+                    option_text: option.option_text,
+                    is_correct: option.is_correct === true
+                }))
+            });
+
+
+        this.explanationJobs.set(jobKey, job);
+
+
+        let explanation;
+
+        try {
+
+            explanation = await job;
+
+        } finally {
+
+            this.explanationJobs.delete(jobKey);
+
+        }
+
+
+        // Cache na própria questão. Se a gravação falhar,
+        // a explicação continua a ser devolvida ao aluno.
+        try {
+
+            await question.update({
+                explanation
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Não foi possível guardar a explicação da questão:",
+                error.message
+            );
+
+        }
+
+
+        return {
+            explanation,
+            cached: false
+        };
+
+    }
+
+
+    // =====================================================
+    // PERGUNTAR À IA SOBRE UMA QUESTÃO
+    // O aluno escreve a dúvida e a IA responde com base
+    // no enunciado, nas alternativas e na opção que ele
+    // escolheu (para poder explicar erros concretos).
+    // =====================================================
+
+    async askQuestion(
+        attemptId,
+        clientId,
+        examQuestionId,
+        { message, history = [] } = {}
+    ) {
+
+        const attempt =
+            await ExamAttempt.findOne({
+
+                where: {
+                    id: attemptId,
+                    client_id: clientId
+                }
+
+            });
+
+
+        if (!attempt) {
+
+            throw new Error(
+                "Tentativa não encontrada."
+            );
+
+        }
+
+
+        if (attempt.status === "in_progress") {
+
+            throw new Error(
+                "Termine o exame antes de perguntar sobre as " +
+                "questões."
+            );
+
+        }
+
+
+        const examQuestion =
+            await ExamQuestion.findOne({
+
+                where: {
+                    id: examQuestionId,
+                    exam_id: attempt.exam_id
+                },
+
+                include: [
+                    {
+                        model: Question,
+                        as: "question",
+
+                        attributes: [
+                            "id",
+                            "statement",
+                            "type",
+                            "difficulty"
+                        ],
+
+                        include: [
+                            {
+                                model: QuestionOption,
+                                as: "options",
+
+                                attributes: [
+                                    "id",
+                                    "option_letter",
+                                    "option_text",
+                                    "is_correct"
+                                ]
+                            }
+                        ]
+                    }
+                ]
+
+            });
+
+
+        if (!examQuestion || !examQuestion.question) {
+
+            throw new Error(
+                "Questão não pertence a este exame."
+            );
+
+        }
+
+
+        const question = examQuestion.question;
+
+
+        const options =
+            (question.options || [])
+                .slice()
+                .sort((a, b) =>
+                    String(a.option_letter).localeCompare(
+                        String(b.option_letter)
+                    )
+                );
+
+
+        const studentAnswer =
+            await StudentAnswer.findOne({
+
+                where: {
+                    exam_attempt_id: attempt.id,
+                    exam_question_id: examQuestion.id
+                },
+
+                attributes: [
+                    "selected_option_id"
+                ]
+
+            });
+
+
+        const selectedOption =
+            options.find(option =>
+                option.id === studentAnswer?.selected_option_id
+            );
+
+
+        const answer =
+            await AiExplanationService.answerQuestion({
+                statement: question.statement,
+                difficulty: question.difficulty,
+                options: options.map((option) => ({
+                    id: option.id,
+                    option_letter: option.option_letter,
+                    option_text: option.option_text,
+                    is_correct: option.is_correct === true
+                })),
+                selectedOptionLetter:
+                    selectedOption?.option_letter || null,
+                message,
+                history: Array.isArray(history) ? history : []
+            });
+
+
+        return { answer };
+
+    }
+
+
+    // =====================================================
     // RESULTADO
     // =====================================================
 
@@ -973,7 +1310,8 @@ class StudentAnswerService {
 
                                     "id",
                                     "question_number",
-                                    "marks"
+                                    "marks",
+                                    "passage"
 
                                 ],
 
@@ -1084,7 +1422,8 @@ class StudentAnswerService {
                 attributes: [
                     "id",
                     "question_number",
-                    "marks"
+                    "marks",
+                    "passage"
                 ],
 
                 include: [
@@ -1147,6 +1486,7 @@ class StudentAnswerService {
                     id: item.id,
                     question_number: item.question_number,
                     marks: item.marks,
+                    passage: item.passage || null,
                     statement: item.question?.statement || "",
                     explanation: item.question?.explanation || null,
                     image: item.question?.image || null,

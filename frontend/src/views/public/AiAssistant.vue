@@ -348,8 +348,8 @@ onMounted(checkStatus);
 
 .assistant-page {
     min-height: 60vh;
-    background: #f6f8fc;
-    color: #1f2937;
+    background: #f8fafc;
+    color: #173653;
 }
 
 
@@ -360,21 +360,17 @@ onMounted(checkStatus);
 .assistant-hero {
     position: relative;
     overflow: hidden;
-    padding: 80px 0 60px;
-    color: white;
+    padding: 30px 0 26px;
+    color: #173653;
     background:
-        linear-gradient(
-            135deg,
-            #6f42c1,
-            #43227a 60%,
-            #172554
-        );
+        radial-gradient(ellipse at 82% 100%, rgba(75, 177, 180, .16), transparent 33%),
+        linear-gradient(120deg, #edf7fc 0%, #dfeff8 58%, #e8f5fa 100%);
 }
 
 .hero-decoration {
     position: absolute;
     border-radius: 50%;
-    border: 40px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.5);
     pointer-events: none;
 }
 
@@ -393,46 +389,52 @@ onMounted(checkStatus);
 }
 
 .hero-icon {
-    width: 84px;
-    height: 84px;
-    margin: 0 auto 18px;
-    border-radius: 24px;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 9px;
+    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.13);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    font-size: 40px;
+    background: #ffffff;
+    border: 1px solid #d2e4ed;
+    color: #2d607e;
+    font-size: 21px;
 }
 
 .hero-badge {
     display: inline-block;
-    padding: 7px 16px;
+    padding: 6px 13px;
     border-radius: 30px;
-    background: rgba(255, 255, 255, 0.12);
-    font-size: 0.74rem;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid #d2e4ed;
+    color: #2d607e;
+    font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 2px;
-    margin-bottom: 16px;
+    margin-bottom: 10px;
 }
 
 .hero-title {
-    font-size: clamp(2rem, 4vw, 2.8rem);
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
     font-weight: 800;
-    margin-bottom: 14px;
+    color: #142f4c;
+    margin-bottom: 7px;
     line-height: 1.15;
 }
 
 .hero-title span {
     display: block;
-    opacity: 0.85;
+    color: #5d7482;
+    opacity: 1;
 }
 
 .hero-description {
     max-width: 620px;
     margin: 0 auto;
-    opacity: 0.85;
-    line-height: 1.7;
+    color: #5d7482;
+    font-size: .92rem;
+    line-height: 1.55;
 }
 
 
@@ -441,7 +443,7 @@ onMounted(checkStatus);
 ================================================================ */
 
 .assistant-content {
-    padding: 50px 0 70px;
+    padding: 30px 0 56px;
 }
 
 .chat-card {
@@ -456,7 +458,7 @@ onMounted(checkStatus);
     height: 430px;
     overflow-y: auto;
     padding: 26px;
-    background: #f8f9fc;
+    background: #f3f8fb;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -488,11 +490,11 @@ onMounted(checkStatus);
 }
 
 .is-assistant .message-avatar {
-    background: linear-gradient(135deg, #6f42c1, #43227a);
+    background: linear-gradient(135deg, #2d607e, #234d68);
 }
 
 .is-user .message-avatar {
-    background: linear-gradient(135deg, #0d6efd, #084298);
+    background: linear-gradient(135deg, #2d607e, #234d68);
 }
 
 .message-bubble {
@@ -516,7 +518,7 @@ onMounted(checkStatus);
 }
 
 .is-user .message-text {
-    background: linear-gradient(135deg, #0d6efd, #084298);
+    background: linear-gradient(135deg, #2d607e, #234d68);
     color: white;
     border-bottom-right-radius: 6px;
 }
@@ -579,7 +581,7 @@ onMounted(checkStatus);
 .suggestion-chip {
     border: 1px solid #dfe3ea;
     background: white;
-    color: #43227a;
+    color: #234d68;
     border-radius: 30px;
     padding: 7px 15px;
     font-size: 0.84rem;
@@ -588,8 +590,8 @@ onMounted(checkStatus);
 }
 
 .suggestion-chip:hover {
-    background: #6f42c1;
-    border-color: #6f42c1;
+    background: #2d607e;
+    border-color: #2d607e;
     color: white;
 }
 
@@ -621,8 +623,8 @@ onMounted(checkStatus);
 }
 
 .chat-input .form-control:focus {
-    border-color: #6f42c1;
-    box-shadow: 0 0 0 0.2rem rgba(111, 66, 193, 0.15);
+    border-color: #58bfae;
+    box-shadow: 0 0 0 0.2rem rgba(88, 191, 174, 0.15);
 }
 
 .send-button {
@@ -653,7 +655,15 @@ onMounted(checkStatus);
 @media (max-width: 768px) {
 
     .assistant-hero {
-        padding: 55px 0 45px;
+        padding: 24px 0 22px;
+    }
+
+    .hero-title {
+        font-size: clamp(1.45rem, 6vw, 1.9rem);
+    }
+
+    .assistant-content {
+        padding: 22px 0 40px;
     }
 
     .chat-body {

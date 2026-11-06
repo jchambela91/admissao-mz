@@ -62,10 +62,19 @@ const Exam = sequelize.define(
                 "processing",
                 "review",
                 "published",
-                "failed"
+                "failed",
+                "inactive"
             ),
             allowNull: false,
             defaultValue: "draft"
+        },
+
+        // Existe só para venda dos PDFs resolvidos: publica sem
+        // questões e fica fora das listas de treino.
+        catalog_only: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false
         },
 
         description: {

@@ -35,6 +35,16 @@ const Client = sequelize.define("Client",
             allowNull: true
         } ,
 
+        subscription_started_at: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+
+        subscription_expires_at: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+
         password: {
             type: DataTypes.STRING(255),
             allowNull: true

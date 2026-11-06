@@ -29,6 +29,16 @@ const ExamQuestion = sequelize.define(
             type: DataTypes.DECIMAL(5, 2),
             allowNull: false,
             defaultValue: 1
+        },
+
+        // Texto de apoio das questões de compreensão de texto.
+        // Fica na ligação com o exame (e não na questão) porque é
+        // o exame que traz o texto; o runner mostra-o ao aluno
+        // enquanto responde, sem ele ter de o procurar na
+        // digitalização do enunciado.
+        passage: {
+            type: DataTypes.TEXT,
+            allowNull: true
         }
     },
     {

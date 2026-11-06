@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import api from "../../services/api.js";
+import logoAdmissao from "../../assets/logo-admissao.jpeg";
 
 const route = useRoute();
 const router = useRouter();
@@ -14,8 +15,6 @@ const loadingSubjects = ref(false);
 const error = ref("");
 const subjectError = ref("");
 
-const search = ref("");
-
 /*
 |--------------------------------------------------------------------------
 | ID DO CURSO
@@ -23,26 +22,41 @@ const search = ref("");
 */
 const courseId = route.params.id;
 
-/*
-|--------------------------------------------------------------------------
-| DISCIPLINAS FILTRADAS
-|--------------------------------------------------------------------------
-*/
-const filteredSubjects = computed(() => {
-    const term = search.value.trim().toLowerCase();
+const courseUniversityLabel = computed(() =>
+    course.value?.university?.short_name ||
+    course.value?.university?.name ||
+    "ADMISSÃO MZ"
+);
 
-    if (!term) {
-        return subjects.value;
-    }
+const facultyLocation = computed(() => {
+    const stored = String(
+        course.value?.faculty?.location || ""
+    ).trim();
 
-    return subjects.value.filter((item) => {
-        const subject = item.Subject || item.subject || item;
+    if (stored) return stored;
 
-        return (
-            subject.name?.toLowerCase().includes(term) ||
-            subject.description?.toLowerCase().includes(term)
-        );
-    });
+    const name = String(course.value?.faculty?.name || "");
+    const known = [
+        "Chibuto",
+        "Inhambane",
+        "Quelimane",
+        "Vilankulo",
+        "Maputo",
+        "Beira",
+        "Nampula"
+    ];
+
+    const fromName = known.find((place) =>
+        name.toLowerCase().includes(place.toLowerCase())
+    );
+
+    if (fromName) return fromName;
+
+    const university = String(
+        course.value?.university?.short_name || ""
+    ).toUpperCase();
+
+    return ["UEM", "UP"].includes(university) ? "Maputo" : "";
 });
 
 /*
@@ -122,6 +136,20 @@ const getSubject = (item) => {
     return item.Subject || item.subject || item;
 };
 
+const getSubjectWeight = (item) => {
+    const courseRelation = Array.isArray(item.courses)
+        ? item.courses.find((courseItem) => Number(courseItem.id) === Number(courseId))
+        : null;
+
+    return Number(
+        item.weight ??
+        item.CourseSubject?.weight ??
+        item.courseSubjects?.[0]?.weight ??
+        courseRelation?.CourseSubject?.weight ??
+        50
+    );
+};
+
 /*
 |--------------------------------------------------------------------------
 | DISCIPLINA OBRIGATÓRIA
@@ -155,12 +183,10 @@ const openSubject = (item) => {
     const subject = getSubject(item);
 
     router.push({
-        name: "ClientSubjectDetails",
-        params: {
-            id: subject.id
-        },
+        name: "ClientExams",
         query: {
-            course: courseId
+            course: courseId,
+            subject: subject.id
         }
     });
 };
@@ -200,8 +226,7 @@ onMounted(async () => {
                     to="/client/dashboard"
                     class="navbar-brand fw-bold text-primary"
                 >
-                    <i class="bi bi-mortarboard-fill me-2"></i>
-                    Admissão Mz
+                    <img :src="logoAdmissao" alt="Admissão MZ" class="detail-brand-logo">
                 </router-link>
 
                 <div class="ms-auto">
@@ -374,8 +399,21 @@ onMounted(async () => {
                                 Curso disponível
                             </span>
 
+                            <span
+                                v-if="facultyLocation"
+                                class="meta-item"
+                            >
+                                <i class="bi bi-geo-alt-fill"></i>
+                                {{ facultyLocation }}
+                            </span>
+
                         </div>
 
+                    </div>
+
+                    <div class="course-hero-year">
+                        <h2>{{ courseUniversityLabel }} — ano lectivo 2027</h2>
+                        <p v-if="course.description">{{ course.description }}</p>
                     </div>
 
                 </div>
@@ -394,113 +432,6 @@ onMounted(async () => {
 
 
             <!-- =====================================================
-                 DESCRIÇÃO
-            ====================================================== -->
-
-            <section class="row g-4 mb-5">
-
-                <div class="col-lg-8">
-
-                    <div class="content-card">
-
-                        <div class="card-heading">
-
-                            <div class="heading-icon">
-                                <i class="bi bi-info-circle"></i>
-                            </div>
-
-                            <div>
-
-                                <h3>
-                                    Sobre este curso
-                                </h3>
-
-                                <p>
-                                    Conheça os detalhes da sua preparação.
-                                </p>
-
-                            </div>
-
-                        </div>
-
-                        <div class="description-content">
-
-                            <p v-if="course.description">
-                                {{ course.description }}
-                            </p>
-
-                            <p
-                                v-else
-                                class="text-muted"
-                            >
-                                Este curso foi disponibilizado para
-                                preparação dos estudantes. Consulte as
-                                disciplinas abaixo para iniciar os seus
-                                estudos.
-                            </p>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <!-- RESUMO -->
-                <div class="col-lg-4">
-
-                    <div class="summary-card">
-
-                        <div class="summary-title">
-                            <i class="bi bi-bar-chart-fill me-2"></i>
-                            Resumo
-                        </div>
-
-                        <div class="summary-item">
-
-                            <span>
-                                Disciplinas
-                            </span>
-
-                            <strong>
-                                {{ subjects.length }}
-                            </strong>
-
-                        </div>
-
-                        <div class="summary-item">
-
-                            <span>
-                                Curso
-                            </span>
-
-                            <strong>
-                                {{ course.short_name || "Ativo" }}
-                            </strong>
-
-                        </div>
-
-                        <div class="summary-item">
-
-                            <span>
-                                Estado
-                            </span>
-
-                            <span class="active-status">
-                                <i class="bi bi-circle-fill"></i>
-                                Disponível
-                            </span>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- =====================================================
                  DISCIPLINAS
             ====================================================== -->
 
@@ -510,17 +441,9 @@ onMounted(async () => {
 
                     <div>
 
-                        <div class="section-kicker">
-                            CONTEÚDO PROGRAMÁTICO
-                        </div>
-
                         <h2>
                             Disciplinas do curso
                         </h2>
-
-                        <p>
-                            Escolha uma disciplina para começar a estudar.
-                        </p>
 
                     </div>
 
@@ -535,45 +458,17 @@ onMounted(async () => {
                 </div>
 
 
-                <!-- =================================================
-                     PESQUISA
-                ================================================== -->
-
-                <div
-                    v-if="subjects.length > 0"
-                    class="search-box mb-4"
-                >
-
-                    <i class="bi bi-search"></i>
-
-                    <input
-                        v-model="search"
-                        type="text"
-                        placeholder="Pesquisar disciplina..."
-                    >
-
-                    <button
-                        v-if="search"
-                        class="clear-search"
-                        @click="search = ''"
-                    >
-                        <i class="bi bi-x"></i>
-                    </button>
-
-                </div>
-
-
                 <!-- LOADING DISCIPLINAS -->
 
                 <div
                     v-if="loadingSubjects"
-                    class="row g-4"
+                    class="row g-3"
                 >
 
                     <div
                         v-for="n in 6"
                         :key="n"
-                        class="col-xl-4 col-lg-6"
+                        class="col-xl-3 col-lg-4 col-md-6"
                     >
 
                         <div class="subject-card">
@@ -634,47 +529,17 @@ onMounted(async () => {
                 </div>
 
 
-                <!-- PESQUISA SEM RESULTADO -->
-
-                <div
-                    v-else-if="filteredSubjects.length === 0"
-                    class="empty-subjects"
-                >
-
-                    <div class="empty-subject-icon">
-                        <i class="bi bi-search"></i>
-                    </div>
-
-                    <h4>
-                        Nenhuma disciplina encontrada
-                    </h4>
-
-                    <p>
-                        Não encontramos resultados para
-                        <strong>"{{ search }}"</strong>.
-                    </p>
-
-                    <button
-                        class="btn btn-outline-primary"
-                        @click="search = ''"
-                    >
-                        Limpar pesquisa
-                    </button>
-
-                </div>
-
-
                 <!-- LISTA DE DISCIPLINAS -->
 
                 <div
                     v-else
-                    class="row g-4"
+                    class="row g-3"
                 >
 
                     <div
-                        v-for="(item, index) in filteredSubjects"
+                        v-for="(item, index) in subjects"
                         :key="item.id || getSubject(item).id"
-                        class="col-xl-4 col-lg-6"
+                        class="col-xl-3 col-lg-4 col-md-6"
                     >
 
                         <article class="subject-card">
@@ -696,6 +561,8 @@ onMounted(async () => {
                                     <i class="bi bi-star-fill me-1"></i>
                                     Obrigatória
                                 </div>
+
+                            <span class="subject-weight">{{ getSubjectWeight(item) }}% do peso</span>
 
                             </div>
 
@@ -770,14 +637,6 @@ onMounted(async () => {
 
             <section class="study-cta mt-5">
 
-                <div>
-
-                    <div class="cta-icon">
-                        <i class="bi bi-rocket-takeoff-fill"></i>
-                    </div>
-
-                </div>
-
                 <div class="cta-content">
 
                     <h3>
@@ -795,7 +654,7 @@ onMounted(async () => {
 
                     <button
                         v-if="subjects.length > 0"
-                        class="btn btn-light btn-lg px-4"
+                        class="btn btn-light btn-sm px-3"
                         @click="openSubject(subjects[0])"
                     >
                         Começar agora
@@ -839,6 +698,7 @@ onMounted(async () => {
 
 
 <style scoped>
+.detail-brand-logo { display: block; width: 130px; height: 58px; object-fit: contain; }
 
 /* ================================================================
    BASE
@@ -881,8 +741,8 @@ onMounted(async () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #e8f1ff;
-    color: #0d6efd;
+    background: #eaf4f8;
+    color: #2d607e;
 }
 
 
@@ -905,7 +765,7 @@ onMounted(async () => {
 .breadcrumb-link {
     border: 0;
     background: transparent;
-    color: #0d6efd;
+    color: #2d607e;
     padding: 0;
     font-weight: 600;
 }
@@ -918,18 +778,18 @@ onMounted(async () => {
 .course-hero {
     position: relative;
     overflow: hidden;
-    min-height: 280px;
+    min-height: 190px;
     border-radius: 26px;
-    padding: 45px;
+    padding: 26px 32px;
     color: white;
     background:
         linear-gradient(
             135deg,
-            #0d6efd,
+            #2d607e,
             #2144a8 60%,
             #172554
         );
-    box-shadow: 0 20px 50px rgba(13,110,253,0.20);
+    box-shadow: 0 20px 50px rgba(45, 96, 126, 0.18);
 }
 
 .course-hero-content {
@@ -937,20 +797,20 @@ onMounted(async () => {
     z-index: 3;
     display: flex;
     align-items: center;
-    gap: 30px;
+    gap: 22px;
 }
 
 .course-hero-icon {
-    width: 115px;
-    height: 115px;
-    min-width: 115px;
-    border-radius: 30px;
+    width: 78px;
+    height: 78px;
+    min-width: 78px;
+    border-radius: 22px;
     background: rgba(255,255,255,0.13);
     border: 1px solid rgba(255,255,255,0.25);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 52px;
+    font-size: 36px;
     backdrop-filter: blur(8px);
 }
 
@@ -962,10 +822,48 @@ onMounted(async () => {
     margin-bottom: 10px;
 }
 
+.course-hero-info {
+    flex: 1;
+    min-width: 0;
+}
+
 .course-hero h1 {
-    font-size: clamp(2rem, 4vw, 3rem);
+    font-size: clamp(1.65rem, 3vw, 2.35rem);
     font-weight: 800;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
+}
+
+.course-hero-year {
+    max-width: 380px;
+    margin-left: auto;
+    padding: 14px 18px;
+    border-radius: 16px;
+    background: #fff;
+    border: 1px solid #cfe3ec;
+    box-shadow: 0 6px 18px rgba(35, 77, 104, 0.08);
+}
+
+.course-year-kicker {
+    display: block;
+    margin-bottom: 4px;
+    color: #2d607e;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+}
+
+.course-hero-year h2 {
+    margin: 0 0 5px;
+    color: #1c3d52;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.course-hero-year p {
+    margin: 0;
+    color: #5b7280;
+    font-size: 0.78rem;
+    line-height: 1.45;
 }
 
 .course-meta {
@@ -1041,7 +939,7 @@ onMounted(async () => {
     background: white;
     border: 1px solid #edf0f5;
     border-radius: 20px;
-    padding: 28px;
+    padding: 20px;
     height: 100%;
     box-shadow: 0 8px 25px rgba(20,30,50,0.04);
 }
@@ -1057,8 +955,8 @@ onMounted(async () => {
     width: 50px;
     height: 50px;
     border-radius: 14px;
-    background: #e8f1ff;
-    color: #0d6efd;
+    background: #eaf4f8;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1131,7 +1029,7 @@ onMounted(async () => {
 }
 
 .section-kicker {
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 1.5px;
@@ -1151,56 +1049,10 @@ onMounted(async () => {
     padding: 9px 15px;
     border-radius: 30px;
     background: white;
-    color: #0d6efd;
+    color: #2d607e;
     font-size: 0.8rem;
     font-weight: 700;
     border: 1px solid #e5eaf2;
-}
-
-
-/* ================================================================
-   SEARCH
-================================================================ */
-
-.search-box {
-    position: relative;
-    max-width: 600px;
-}
-
-.search-box > i {
-    position: absolute;
-    left: 17px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #9ca3af;
-}
-
-.search-box input {
-    width: 100%;
-    height: 50px;
-    border: 1px solid #e1e6ef;
-    border-radius: 14px;
-    background: white;
-    padding: 0 45px;
-    outline: none;
-    transition: 0.2s;
-}
-
-.search-box input:focus {
-    border-color: #0d6efd;
-    box-shadow: 0 0 0 4px rgba(13,110,253,0.08);
-}
-
-.clear-search {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    border: 0;
-    background: #eef2f7;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
 }
 
 
@@ -1212,24 +1064,26 @@ onMounted(async () => {
     height: 100%;
     background: white;
     border: 1px solid #edf0f5;
-    border-radius: 20px;
-    padding: 24px;
-    box-shadow: 0 8px 25px rgba(20,30,50,0.04);
-    transition: all 0.25s ease;
+    border-radius: 14px;
+    padding: 15px;
+    box-shadow: 0 7px 20px rgba(20,30,50,0.04);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
     display: flex;
     flex-direction: column;
 }
 
 .subject-card:hover {
-    transform: translateY(-6px);
-    box-shadow: 0 18px 38px rgba(20,30,50,0.10);
-    border-color: rgba(13,110,253,0.2);
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px rgba(45, 96, 126, 0.11);
+    border-color: rgba(45, 96, 126, 0.18);
 }
 
 .subject-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 7px;
 }
 
 .subject-number {
@@ -1239,7 +1093,7 @@ onMounted(async () => {
 }
 
 .required-badge {
-    padding: 6px 10px;
+    padding: 4px 8px;
     border-radius: 30px;
     background: #fff7df;
     color: #a36b00;
@@ -1248,16 +1102,16 @@ onMounted(async () => {
 }
 
 .subject-icon {
-    width: 62px;
-    height: 62px;
-    border-radius: 18px;
-    background: #e8f1ff;
-    color: #0d6efd;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #eaf4f8;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 28px;
-    margin: 22px 0 18px;
+    font-size: 19px;
+    margin: 11px 0 9px;
 }
 
 .subject-content {
@@ -1265,28 +1119,32 @@ onMounted(async () => {
 }
 
 .subject-content h3 {
-    font-size: 1.12rem;
+    font-size: .94rem;
     font-weight: 800;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
 
 .subject-content p {
     color: #6b7280;
-    font-size: 0.87rem;
-    line-height: 1.65;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .subject-footer {
-    margin-top: 20px;
+    margin-top: 12px;
 }
 
 .study-button {
     width: 100%;
     border: 0;
-    border-radius: 12px;
-    padding: 12px 15px;
-    background: #f0f5ff;
-    color: #0d6efd;
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: #eaf4f8;
+    color: #2d607e;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1294,8 +1152,10 @@ onMounted(async () => {
     transition: 0.2s;
 }
 
+.subject-weight { color: #234d68; background: #eaf4f8; border-radius: 999px; padding: 3px 7px; font-size: .64rem; font-weight: 700; }
+
 .study-button:hover {
-    background: #0d6efd;
+    background: #2d607e;
     color: white;
 }
 
@@ -1326,8 +1186,8 @@ onMounted(async () => {
 }
 
 .empty-subject-icon {
-    background: #e8f1ff;
-    color: #0d6efd;
+    background: #eaf4f8;
+    color: #2d607e;
 }
 
 .error-icon {
@@ -1351,38 +1211,34 @@ onMounted(async () => {
 ================================================================ */
 
 .study-cta {
-    border-radius: 22px;
-    padding: 30px;
+    position: fixed;
+    right: 18px;
+    bottom: 16px;
+    z-index: 1050;
+    width: min(430px, calc(100vw - 36px));
+    border-radius: 14px;
+    padding: 12px 16px;
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 12px;
     color: white;
     background: linear-gradient(
         135deg,
-        #0d6efd,
-        #2144a8
+        #2d607e,
+        #234d68
     );
-    box-shadow: 0 15px 35px rgba(13,110,253,0.18);
-}
-
-.cta-icon {
-    width: 65px;
-    height: 65px;
-    border-radius: 18px;
-    background: rgba(255,255,255,0.13);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 28px;
+    box-shadow: 0 10px 26px rgba(45, 96, 126, .22);
 }
 
 .cta-content h3 {
-    margin: 0 0 5px;
+    margin: 0 0 2px;
+    font-size: 1rem;
     font-weight: 800;
 }
 
 .cta-content p {
     margin: 0;
+    font-size: .8rem;
     opacity: 0.8;
 }
 
@@ -1499,12 +1355,21 @@ onMounted(async () => {
         font-size: 1.8rem;
     }
 
+    .course-hero-year {
+        width: 100%;
+        max-width: none;
+        margin-left: 0;
+    }
+
     .section-header {
         align-items: flex-start;
         flex-direction: column;
     }
 
     .study-cta {
+        position: static;
+        width: 100%;
+        margin-top: 24px;
         align-items: flex-start;
         flex-direction: column;
     }

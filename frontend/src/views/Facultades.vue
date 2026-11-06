@@ -22,6 +22,7 @@ const form = ref({
     name: "",
     university_id: "",
     description: "",
+    location: "",
     status: true
 });
 
@@ -79,6 +80,7 @@ const resetForm = () => {
         name: "",
         university_id: filterUniversity.value || "",
         description: "",
+        location: "",
         status: true
     };
 
@@ -107,6 +109,7 @@ const openEditModal = (faculty) => {
         name: faculty.name,
         university_id: faculty.university_id,
         description: faculty.description || "",
+        location: faculty.location || "",
         status: Boolean(faculty.status)
     };
 
@@ -141,6 +144,7 @@ const saveFaculty = async () => {
             name: form.value.name.trim(),
             university_id: Number(form.value.university_id),
             description: form.value.description,
+            location: form.value.location.trim() || null,
             status: form.value.status
         };
 
@@ -307,7 +311,17 @@ onMounted(async () => {
                                 </div>
                             </td>
 
-                            <td>{{ universityName(faculty) }}</td>
+                            <td>
+                                {{ universityName(faculty) }}
+
+                                <div
+                                    v-if="faculty.location"
+                                    class="text-muted small"
+                                >
+                                    <i class="bi bi-geo-alt me-1"></i>
+                                    {{ faculty.location }}
+                                </div>
+                            </td>
 
                             <td>
                                 <code>{{ faculty.slug }}</code>
@@ -428,6 +442,20 @@ onMounted(async () => {
                                     class="form-control"
                                     placeholder="Ex: Faculdade de Medicina"
                                     required
+                                />
+                            </div>
+
+                            <!-- LOCALIZAÇÃO -->
+                            <div class="mb-3">
+                                <label class="form-label">
+                                    Localização
+                                </label>
+
+                                <input
+                                    v-model="form.location"
+                                    type="text"
+                                    class="form-control"
+                                    placeholder="Ex: Maputo, Chibuto, Inhambane"
                                 />
                             </div>
 
