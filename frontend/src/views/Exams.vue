@@ -690,7 +690,7 @@ onMounted(() => {
    <div
     v-for="exam in filteredExams"
     :key="exam.id"
-    class="col-12 col-md-6 col-xl-4 exam-grid-item">
+    class="exam-grid-item">
 
             <div class="exam-card">
 
@@ -846,7 +846,6 @@ onMounted(() => {
                         >
                             <i class="bi bi-send"></i>
                         </button>
-</div>
 
                         <!-- ELIMINAR -->
                       <!-- ELIMINAR -->
@@ -869,6 +868,7 @@ onMounted(() => {
 >
     <i class="bi bi-pause-circle"></i>
 </button>
+</div>
 
                     </div>
 
@@ -1382,7 +1382,7 @@ onMounted(() => {
 
 .exam-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: 12px;
 }
 
@@ -1581,17 +1581,20 @@ onMounted(() => {
     padding: 8px 11px;
     border-top: 1px solid #edf0f3;
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
 }
 
+.exam-footer .d-flex {
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
 
 .status-inactive { color: #7a4b2b; background: #fff1e5; }
 
-@media (max-width: 1199.98px) { .exam-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 991.98px) { .exam-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 767.98px) { .exam-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 575.98px) { .exam-grid { grid-template-columns: 1fr; } }
 
 
