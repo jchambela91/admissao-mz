@@ -686,7 +686,7 @@ onMounted(() => {
     <!-- ========================================= -->
     <!-- LISTA -->
     <!-- ========================================= -->
-
+<div v-else class="exam-grid">
    <div
     v-for="exam in filteredExams"
     :key="exam.id"
@@ -846,7 +846,7 @@ onMounted(() => {
                         >
                             <i class="bi bi-send"></i>
                         </button>
-
+</div>
 
                         <!-- ELIMINAR -->
                       <!-- ELIMINAR -->
