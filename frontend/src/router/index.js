@@ -13,6 +13,11 @@ import {
     isSessionActive
 } from "../utils/sessionGuard.js";
 
+import {
+    getSubscriptionSnapshot,
+    hasStudyAccess
+} from "../utils/clientSubscription.js";
+
 // ======================================================
 // ADMIN
 // ======================================================
@@ -164,7 +169,8 @@ const routes = [
         component: ClientDashboard,
 
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -239,7 +245,8 @@ const routes = [
             import("../views/client/ClientSubjectDetails.vue"),
 
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -254,7 +261,8 @@ const routes = [
             import("../views/client/ClientExams.vue"),
 
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -265,7 +273,8 @@ const routes = [
             import("../views/client/ClientSolvedExams.vue"),
 
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -275,7 +284,8 @@ const routes = [
         component: () =>
             import("../views/client/ClientResults.vue"),
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -290,7 +300,8 @@ const routes = [
             import("../views/client/ClientExamRunner.vue"),
 
         meta: {
-            requiresClientAuth: true
+            requiresClientAuth: true,
+            requiresSubscription: true
         }
     },
 
@@ -513,7 +524,7 @@ const router = createRouter({
 // GUARD GLOBAL
 // ======================================================
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
 
     /*
      * ==============================================
@@ -598,6 +609,30 @@ router.beforeEach((to) => {
             name: "ClientDashboard"
         };
     }
+
+    // ==============================================
+    // SUBSCRIÇÃO ACTIVA (PAINEL DE ESTUDOS)
+    //
+    // Sem subscrição validada o aluno só entra em
+    // /client/subscription, perfil e login. Uma falha de
+    // rede não bloqueia (o servidor continua a validar).
+    // ==============================================
+
+    if (to.meta.requiresSubscription && clientSessionValid) {
+        try {
+            const summary = await getSubscriptionSnapshot();
+
+            if (!hasStudyAccess(summary?.subscription?.status)) {
+                return {
+                    name: "ClientSubscription",
+                    query: { blocked: "1" }
+                };
+            }
+        } catch {
+            // Sem rede para confirmar: não trancar o aluno fora.
+        }
+    }
+
     return true;
 });
 

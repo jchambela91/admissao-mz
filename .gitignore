@@ -24,12 +24,16 @@ backend/.bulk-test-input/
 /mobile/
 
 # =====================================================
-# LOGS E FICHEIROS COMPILADOS
+# LOGS E FICHEIROS COMPILADOS M
 # =====================================================
 *.log
 **/dist/
 **/coverage/
-**/.scratch/
+**/.scratch/  
+
+
+
+
 
 # =====================================================
 # FICHEIROS TEMPORARIOS DE TESTES

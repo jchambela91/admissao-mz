@@ -16,6 +16,12 @@ const SubscriptionPayment = sequelize.define("SubscriptionPayment", {
     payer_phone: { type: DataTypes.STRING(30), allowNull: false },
     external_reference: { type: DataTypes.STRING(150), allowNull: false, unique: true },
     provider_reference: { type: DataTypes.STRING(150), allowNull: true, unique: true },
+    // Código do comprovativo indicado pelo aluno (ID da transacção
+    // M-Pesa/e-Mola). O admin confere antes de validar.
+    proof_reference: { type: DataTypes.STRING(150), allowNull: true },
+    // Registo da validação manual feita em /subscriptions.
+    reviewed_by: { type: DataTypes.INTEGER, allowNull: true },
+    reviewed_at: { type: DataTypes.DATE, allowNull: true },
     confirmed_at: { type: DataTypes.DATE, allowNull: true }
 }, { tableName: "subscription_payments", timestamps: true, underscored: true });
 

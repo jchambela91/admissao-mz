@@ -27,6 +27,12 @@ const waiting = ref(false);
 const countdown = ref(0);
 const payerPhone = ref("");
 const provider = ref("mpesa");
+// e-Mola: pagamento por código de comerciante + comprovativo,
+// validado manualmente pelo admin em /subscriptions.
+const proofReference = ref("");
+const emolaMerchantCode = ref("");
+
+const isManualProvider = computed(() => provider.value === "emola");
 
 let countdownTimer = null;
 let pollingTimer = null;
@@ -187,6 +193,7 @@ const load = async (silent = false) => {
             .find((item) => item.key === "solved_exams") || null;
 
         simulated.value = Boolean(panelsResponse.data.simulated);
+        emolaMerchantCode.value = panelsResponse.data.emola_merchant_code || "";
         exams.value = examsResponse.data.exams || [];
 
         if (!payerPhone.value) {
@@ -331,12 +338,18 @@ const pay = async () => {
         return;
     }
 
+    if (provider.value === "emola" && !proofReference.value.trim()) {
+        paymentError.value = "Indique o código do comprovativo e-Mola depois de pagar.";
+        return;
+    }
+
     paying.value = true;
 
     try {
         const response = await api.post("/panels/solved_exams/payments", {
             payer_phone: digits,
-            provider: provider.value
+            provider: provider.value,
+            proof_reference: proofReference.value.trim() || null
         });
 
         payment.value = response.data;
@@ -526,7 +539,7 @@ onBeforeUnmount(clearPaymentTimers);
                                     @click="provider = 'emola'"
                                 >
                                     <span class="wallet-logo emola">e</span>
-                                    <span><strong>e-Mola</strong><small>Pagamento pela sua carteira</small></span>
+                                    <span><strong>e-Mola</strong><small>Código de comerciante + comprovativo</small></span>
                                     <i class="bi" :class="provider === 'emola' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
                                 </button>
                             </div>
@@ -548,7 +561,29 @@ onBeforeUnmount(clearPaymentTimers);
                                 </div>
                             </div>
 
-                            <div v-if="simulated" class="simulation-note">
+                            <div v-if="isManualProvider" class="simulation-note">
+                                <i class="bi bi-shop"></i>
+                                <span>
+                                    Pague por e-Mola para o código de comerciante
+                                    <strong>{{ emolaMerchantCode || "indicado pela equipa" }}</strong>
+                                    e introduza abaixo o código do comprovativo. O acesso abre depois da validação manual.
+                                </span>
+                            </div>
+
+                            <div v-if="isManualProvider" class="phone-field">
+                                <label for="solved-proof">Código do comprovativo e-Mola</label>
+                                <input
+                                    id="solved-proof"
+                                    v-model="proofReference"
+                                    class="form-control"
+                                    type="text"
+                                    maxlength="150"
+                                    placeholder="Ex.: 8A1B2C3D4E"
+                                    :disabled="waiting || paying"
+                                >
+                            </div>
+
+                            <div v-if="simulated && !isManualProvider" class="simulation-note">
                                 <i class="bi bi-info-circle"></i>
                                 <span>
                                     <strong>Modo de teste.</strong>
@@ -569,7 +604,7 @@ onBeforeUnmount(clearPaymentTimers);
 
                                 <p class="waiting-message">{{ payment?.message }}</p>
 
-                                <div v-if="simulated" class="waiting-progress">
+                                <div v-if="simulated && !isManualProvider" class="waiting-progress">
                                     <span :style="{ width: `${waitingProgress}%` }"></span>
                                 </div>
 
@@ -578,10 +613,10 @@ onBeforeUnmount(clearPaymentTimers);
                                     <button
                                         type="button"
                                         class="btn btn-sm btn-outline-primary"
-                                        :disabled="simulated && countdown > 0"
-                                        @click="simulated ? confirmPayment() : checkStatus()"
+                                        :disabled="simulated && !isManualProvider && countdown > 0"
+                                        @click="simulated && !isManualProvider ? confirmPayment() : checkStatus()"
                                     >
-                                        {{ simulated ? `Já confirmei (${Math.max(countdown, 0)}s)` : "Verificar estado" }}
+                                        {{ simulated && !isManualProvider ? `Já confirmei (${Math.max(countdown, 0)}s)` : "Verificar estado" }}
                                     </button>
                                 </div>
                             </div>

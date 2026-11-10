@@ -143,9 +143,7 @@ class ExamAttemptService {
             );
 
             await transaction.commit();
-
             return await this.findById(attemptId, clientId);
-
         } catch (error) {
             if (!transaction.finished) await transaction.rollback();
             throw error;
@@ -228,14 +226,10 @@ class ExamAttemptService {
 
 
         if (!attempt) {
-
             throw new Error(
                 "Tentativa não encontrada"
             );
-
         }
-
-
         return attempt;
 
     }
@@ -245,41 +239,24 @@ class ExamAttemptService {
     // GET QUESTIONS
     // =====================================================
 
-    async getQuestions(
-        attemptId,
-        clientId
-    ) {
-
-        const attempt =
-            await ExamAttempt.findOne({
-
+    async getQuestions(attemptId,clientId){
+        const attempt = await ExamAttempt.findOne({
                 where: {
-
-                    id:
-                        attemptId,
-
-                    client_id:
-                        clientId
-
+                    id:attemptId,
+                    client_id:clientId
                 },
-
                 include: [
-
-                    {
-                        model:
+                    {model:
                             Exam,
-
                         as:
                             "exam"
-                    }
-
+                        }
                 ]
 
             });
 
 
         if (!attempt) {
-
             throw new Error(
                 "Tentativa não encontrada"
             );
@@ -287,11 +264,7 @@ class ExamAttemptService {
         }
 
 
-        if (
-            attempt.status !==
-            "in_progress"
-        ) {
-
+        if (attempt.status !== "in_progress"){
             throw new Error(
                 "Esta tentativa não está ativa"
             );
@@ -312,10 +285,7 @@ class ExamAttemptService {
         ) {
 
             await attempt.update({
-
-                status:
-                    "expired"
-
+                status:"expired"
             });
 
 
@@ -331,24 +301,18 @@ class ExamAttemptService {
         // =================================================
 
         return await ExamQuestion.findAll({
-
             where: {
-
                 exam_id: attempt.exam_id
-
             },
-
             attributes: [
 
                 "id",
                 "question_number",
                 "marks",
                 "passage"
-
             ],
 
             include: [
-
                 {
 
                     model:
@@ -431,13 +395,7 @@ class ExamAttemptService {
         clientId
     ) {
 
-        // Uma tentativa expirada continua com status "in_progress" até
-        // alguém abrir o exame. Isso fazia a lista mostrar exames "Em curso"
-        // que já não podiam ser realizados e, ao abrir, falhavam sem
-        // apresentar as alternativas. Fechamos aqui as tentativas cujo
-        // tempo terminou antes de devolver a lista ao aluno.
-        const now = new Date();
-
+         const now = new Date();
         await ExamAttempt.update(
             { status: "expired" },
             {

@@ -113,6 +113,7 @@ const accessPayload = (access) => {
         provider: access.provider,
         payer_phone: access.payer_phone,
         reference: access.reference,
+        proof_reference: access.proof_reference || null,
         simulated: Boolean(access.simulated),
         requested_at: access.requested_at,
         activated_at: access.activated_at,
@@ -149,6 +150,7 @@ class PanelAccessService {
         return {
             simulated: isSimulated(),
             confirm_after_seconds: simulateSeconds(),
+            emola_merchant_code: (process.env.EMOLA_MERCHANT_CODE || "").trim(),
             panels: panelKeys.map((key) => ({
                 key,
                 title: settings[key].title,
@@ -172,6 +174,7 @@ class PanelAccessService {
         return {
             simulated: isSimulated(),
             confirm_after_seconds: simulateSeconds(),
+            emola_merchant_code: (process.env.EMOLA_MERCHANT_CODE || "").trim(),
             subscriber: hasActiveSubscription(client),
             panels: panelKeys.map((key) => {
                 const access = byPanel.get(key);
@@ -231,20 +234,26 @@ class PanelAccessService {
         return access;
     }
 
-    async initiatePayment(clientId, panel, payerPhone, provider = "mpesa") {
+    async initiatePayment(clientId, panel, payerPhone, provider = "mpesa", proofReference = null) {
         if (!PANELS[panel]) {
-            const error = new Error("Painel inválido.");
-            error.status = 400;
-            throw error;
-        }
+        const error = new Error("Painel inválido.");
+        error.status = 400;
+        throw error;
+    }
 
-        if (!PROVIDERS.includes(provider)) {
-            const error = new Error("Método de pagamento não suportado. Use M-Pesa ou e-Mola.");
-            error.status = 400;
-            throw error;
-        }
+    provider = String(provider || "")
+        .trim()
+        .toLowerCase();
 
-        const settings = await this.getSettings();
+    if (!PROVIDERS.includes(provider)) {
+        const error = new Error(
+            "Método de pagamento não suportado. Use M-Pesa ou e-Mola."
+        );
+        error.status = 400;
+        throw error;
+    }
+
+    const settings = await this.getSettings();
         const setting = settings[panel];
 
         if (!setting.active) {
@@ -285,18 +294,25 @@ class PanelAccessService {
             throw error;
         }
 
-        const simulated = isSimulated();
-        const reference = existing?.reference || `PNL${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+        // e-Mola não tem API: o aluno paga por código de comerciante e
+        // envia o comprovativo. Nunca é auto-confirmado — só o admin
+        // activa em /subscriptions.
+        const simulated = provider === "emola" ? false : isSimulated();
+        const reference = existing?.reference || `PNL-${panel === "solved_exams" ? "EX" : panel.slice(0, 2).toUpperCase()}-${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
         const wallet = providerLabel(provider);
+        const proof = String(proofReference || "").trim().slice(0, 150) || null;
+        const merchantCode = (process.env.EMOLA_MERCHANT_CODE || "").trim();
 
         let access;
 
         if (existing) {
             await existing.update({
+                reference,
                 amount,
                 currency: setting.currency,
                 provider,
                 payer_phone: msisdn,
+                proof_reference: proof,
                 simulated,
                 requested_at: new Date(),
                 status: "pending",
@@ -314,6 +330,7 @@ class PanelAccessService {
                 provider,
                 payer_phone: msisdn,
                 reference,
+                proof_reference: proof,
                 simulated,
                 requested_at: new Date()
             });
@@ -325,9 +342,11 @@ class PanelAccessService {
             confirm_after_seconds: simulateSeconds(),
             amount: Number(access.amount),
             subscriber_price: subscriberPrice,
-            message: simulated
-                ? `${subscriberPrice ? "Preço de subscritor aplicado. " : ""}Pedido ${wallet} de ${Number(access.amount)} MT enviado para ${displayPhone(msisdn)}. Confirme na sua carteira; o acesso abre automaticamente após a confirmação.`
-                : `${subscriberPrice ? "Preço de subscritor aplicado. " : ""}Pedido ${wallet} de ${Number(access.amount)} MT registado para ${displayPhone(msisdn)}. O acesso será liberado apenas depois da confirmação do pagamento.`
+            message: provider === "emola"
+                ? `${subscriberPrice ? "Preço de subscritor aplicado. " : ""}Pague ${Number(access.amount)} MT por e-Mola${merchantCode ? ` para o código de comerciante ${merchantCode}` : ""} e envie o comprovativo. Referência ${access.reference}. O acesso abre depois da validação do admin.`
+                : simulated
+                    ? `${subscriberPrice ? "Preço de subscritor aplicado. " : ""}Pedido ${wallet} de ${Number(access.amount)} MT enviado para ${displayPhone(msisdn)}. Confirme na sua carteira; o acesso abre automaticamente após a confirmação.`
+                    : `${subscriberPrice ? "Preço de subscritor aplicado. " : ""}Pedido ${wallet} de ${Number(access.amount)} MT registado para ${displayPhone(msisdn)}. O acesso será liberado apenas depois da confirmação do pagamento.`
         };
     }
 

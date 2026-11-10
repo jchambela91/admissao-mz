@@ -1,22 +1,8 @@
 import { Op } from "sequelize";
 import { AdminSession } from "../models/index.js";
 
-/*
- * ======================================================
- * POLÍTICA DE SESSÃO ADMINISTRATIVA
- * ======================================================
- *
- * ADMIN_IDLE_MINUTES — tempo máximo sem atividade.
- * ADMIN_SESSION_MAX_HOURS — limite absoluto da sessão, mesmo
- *   com o utilizador a trabalhar (defesa contra um token que
- *   nunca seria revogado).
- *
- * O frontend usa os mesmos valores (frontend/src/utils/adminSession.js),
- * mas quem manda é o servidor: se o browser estiver errado, a API
- * continua a recusar o token.
- */
 
-const DEFAULT_IDLE_MINUTES = 15;
+const DEFAULT_IDLE_MINUTES = 60;
 const DEFAULT_MAX_HOURS = 8;
 
 // Atualização de last_seen_at no máximo uma vez por minuto,

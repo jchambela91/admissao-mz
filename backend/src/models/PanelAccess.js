@@ -64,6 +64,13 @@ const PanelAccess = sequelize.define("PanelAccess", {
         unique: true
     },
 
+    // Código do comprovativo enviado pelo aluno no pagamento
+    // manual (e-Mola por código de comerciante).
+    proof_reference: {
+        type: DataTypes.STRING(150),
+        allowNull: true
+    },
+
     // true quando a confirmação é simulada (sem gateway M-Pesa real).
     simulated: {
         type: DataTypes.BOOLEAN,

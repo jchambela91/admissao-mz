@@ -130,7 +130,7 @@ import logoAdmissao from "../../assets/logo-admissao.jpeg";
                         <i class="bi bi-geo-alt-fill"></i>
 
                         <span>
-                            Maputo, Moçambique
+                            Bairro Coop, Kampfumu,Maputo, Moçambique
                         </span>
 
                     </div>
@@ -140,7 +140,7 @@ import logoAdmissao from "../../assets/logo-admissao.jpeg";
                         <i class="bi bi-telephone-fill"></i>
 
                         <span>
-                            +258 84 XXX XXXX
+                            +258 880937092-844182888
                         </span>
 
                     </div>
@@ -150,7 +150,7 @@ import logoAdmissao from "../../assets/logo-admissao.jpeg";
                         <i class="bi bi-envelope-fill"></i>
 
                         <span>
-                            info@admissao.co.mz
+                            info@admissaomz.co.mz
                         </span>
 
                     </div>

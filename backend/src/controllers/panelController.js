@@ -32,7 +32,8 @@ class PanelController {
                 req.client.id,
                 req.params.panel,
                 req.body?.payer_phone,
-                req.body?.provider === "emola" ? "emola" : "mpesa"
+                req.body?.provider === "emola" ? "emola" : "mpesa",
+                req.body?.proof_reference
             );
 
             return res.status(202).json({ success: true, ...result });

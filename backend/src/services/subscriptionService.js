@@ -29,6 +29,59 @@ const mpesaReady = () => {
     return Boolean(config.baseUrl && config.apiKey && config.publicKey && config.origin && config.serviceProviderCode);
 };
 
+// =====================================================
+// REFERÊNCIAS POR TIPO DE PAGAMENTO
+//
+// A referência é gerada no servidor e identifica o fluxo:
+//   SUB-M-AAAAMM-XXXXXX  subscrição mensal (30 dias)
+//   SUB-Q-AAAAMM-XXXXXX  subscrição quinzenal (15 dias)
+//
+// Ao validar, o servidor lê o plano da própria linha do
+// pagamento — nunca confia no tipo enviado pelo browser.
+// =====================================================
+
+const PLAN_TAGS = { monthly: "M", fortnightly: "Q" };
+const PLAN_LABELS = { monthly: "mensal", fortnightly: "quinzenal" };
+const PROVIDERS = ["mpesa", "emola"];
+
+const planTag = (code) => PLAN_TAGS[code] || "M";
+const planLabel = (code) => PLAN_LABELS[code] || "mensal";
+
+const buildSubscriptionReference = (code) => {
+    const period = new Date().toISOString().slice(0, 7).replace("-", "");
+    return `SUB-${planTag(code)}-${period}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+};
+
+const normalizeProvider = (value) => {
+    const provider = String(value || "").trim().toLowerCase();
+
+    if (!PROVIDERS.includes(provider)) {
+        throw new Error("Método de pagamento inválido. Escolha M-Pesa ou e-Mola.");
+    }
+
+    return provider;
+};
+const providerLabel = (value) => (normalizeProvider(value) === "emola" ? "e-Mola" : "M-Pesa");
+
+const normalizePhone = (value) => {
+    const digits = String(value || "").replace(/\D/g, "");
+    return digits.startsWith("258")
+        ? digits.slice(3)
+        : digits.startsWith("0")
+            ? digits.slice(1)
+            : digits;
+};
+
+const assertPhone = (value) => {
+    const national = normalizePhone(value);
+
+    if (!/^8[2-7]\d{7}$/.test(national)) {
+        throw new Error("Introduza um número moçambicano válido, com 9 dígitos.");
+    }
+
+    return `258${national}`;
+};
+
 const formatMsisdn = (value) => {
     const digits = String(value || "").replace(/\D/g, "");
     const national = digits.startsWith("258") ? digits.slice(3) : digits.startsWith("0") ? digits.slice(1) : digits;
@@ -83,24 +136,64 @@ const subscriptionState = (client, now = new Date()) => {
 
 class SubscriptionService {
     async getActivePlan() {
-        return SubscriptionPlan.findOne({ where: { active: true }, order: [["id", "ASC"]] });
+        return SubscriptionPlan.findOne({
+            where: { active: true },
+            order: [["duration_days", "DESC"], ["id", "ASC"]]
+        });
+    }
+
+    async listPlans() {
+        return SubscriptionPlan.findAll({
+            where: { active: true },
+            order: [["duration_days", "DESC"], ["id", "ASC"]]
+        });
+    }
+
+    async findPlanByCode(code) {
+        const normalized = String(code || "").trim().toLowerCase();
+        const plan = await SubscriptionPlan.findOne({
+            where: { code: normalized, active: true }
+        });
+
+        if (!plan) {
+            throw new Error("Plano de subscrição inválido. Escolha mensal ou quinzenal.");
+        }
+
+        return plan;
     }
 
     async updatePlan(data) {
+        const code = String(data.code || "monthly").trim().toLowerCase();
+
+        if (!PLAN_TAGS[code]) {
+            throw new Error("Plano inválido. Use 'monthly' ou 'fortnightly'.");
+        }
+
         const amount = Number(data.amount);
         if (!Number.isFinite(amount) || amount <= 0) {
-            throw new Error("Defina um preço mensal maior que zero.");
+            throw new Error("Defina um preço maior que zero.");
         }
-        const durationDays = Number(data.duration_days || 30);
+
+        const defaultDays = code === "fortnightly" ? 15 : 30;
+        const durationDays = Number(data.duration_days || defaultDays);
         if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 366) {
             throw new Error("A duração da subscrição deve estar entre 1 e 366 dias.");
         }
-        let plan = await this.getActivePlan();
+
+        let plan = await SubscriptionPlan.findOne({ where: { code } });
+
         if (!plan) {
-            plan = await SubscriptionPlan.create({ name: "Subscrição mensal", amount, duration_days: durationDays });
+            plan = await SubscriptionPlan.create({
+                code,
+                name: code === "fortnightly" ? "Subscrição quinzenal" : "Subscrição mensal",
+                amount,
+                currency: "MZN",
+                duration_days: durationDays
+            });
         } else {
             await plan.update({ amount, currency: "MZN", duration_days: durationDays });
         }
+
         return plan;
     }
 
@@ -110,6 +203,11 @@ class SubscriptionService {
         const plan = await this.getActivePlan();
         const state = subscriptionState(client);
         const attempts = await ExamAttempt.count({ where: { client_id: client.id } });
+        const plans = await this.listPlans();
+        const pendingPayment = await SubscriptionPayment.findOne({
+            where: { client_id: client.id, status: "pending" },
+            order: [["id", "DESC"]]
+        });
         return {
             subscription: {
                 status: state.status,
@@ -119,17 +217,23 @@ class SubscriptionService {
                 days_left: state.daysLeft ?? null
             },
             plan,
+            plans,
+            pending_payment: pendingPayment,
             attempts: {
                 total: attempts
             },
             payment_providers: {
                 mpesa: {
-                    enabled: mpesaReady(),
-                    message: mpesaReady()
-                        ? "Cobrança M-Pesa disponível em sandbox; a subscrição activa após confirmação do pagamento."
-                        : "Configure as credenciais M-Pesa no .env para iniciar pagamentos de teste."
+                    enabled: true,
+                    manual: true,
+                    message: "Pague na carteira M-Pesa e envie o código do comprovativo. A subscrição activa após validação do admin."
                 },
-                emola: { enabled: false, message: "A integração e-Mola aguarda a documentação oficial." }
+                emola: {
+                    enabled: true,
+                    manual: true,
+                    merchant_code: (process.env.EMOLA_MERCHANT_CODE || "").trim(),
+                    message: "Pague por e-Mola usando o código de comerciante e envie o código do comprovativo para validação manual."
+                }
             },
             phone: client.phone,
             recent_payments: await SubscriptionPayment.findAll({
@@ -263,6 +367,7 @@ class SubscriptionService {
         const payments = await SubscriptionPayment.findAll({
             include: [
                 { model: Client, as: "client", attributes: ["id", "name", "phone"] },
+                { model: SubscriptionPlan, as: "plan", required: false },
                 { model: MpesaTransaction, as: "mpesaTransaction", required: false }
             ],
             order: [["id", "DESC"]],
@@ -270,47 +375,224 @@ class SubscriptionService {
         });
         return {
             plan,
+            plans: await this.listPlans(),
             clients: counts,
             payments,
             payment_providers: {
-                mpesa: { enabled: mpesaReady() },
-                emola: { enabled: false }
+                mpesa: { enabled: true, manual: true },
+                emola: {
+                    enabled: true,
+                    manual: true,
+                    merchant_code: (process.env.EMOLA_MERCHANT_CODE || "").trim()
+                }
             }
         };
     }
 
-    // Chamado apenas depois de uma confirmação autenticada do provedor.
-    // A chave externa única e a transação SQL impedem cobrança duplicada.
-    async confirmSuccessfulPayment(paymentId, providerReference) {
-        const dbTransaction = await sequelize.transaction();
-        try {
-            const payment = await SubscriptionPayment.findByPk(paymentId, {
-                transaction: dbTransaction,
-                lock: dbTransaction.LOCK.UPDATE,
-                include: [{ model: SubscriptionPlan, as: "plan" }]
-            });
-            if (!payment) throw new Error("Pagamento não encontrado.");
-            if (payment.status === "paid") {
-                await dbTransaction.commit();
-                return payment;
-            }
-            if (payment.provider === "mpesa" && !providerReference) {
-                throw new Error("A referência da transacção M-Pesa é obrigatória para confirmar o pagamento.");
-            }
+    /**
+     * Pedido de subscrição manual: o aluno escolhe o plano (mensal ou
+     * quinzenal) e o método (M-Pesa/e-Mola), recebe uma referência e
+     * fica pendente até o admin validar em /subscriptions.
+     */
+    async initiateManualPayment(clientId, payload = {}) {
+        const client = await Client.findByPk(clientId);
+        if (!client) throw new Error("Aluno não encontrado.");
 
-            const client = await Client.findByPk(payment.client_id, {
-                transaction: dbTransaction,
-                lock: dbTransaction.LOCK.UPDATE
-            });
-            const accountName = payment.provider === "mpesa" ? "M-Pesa" : "e-Mola";
-            let account = await Account.findOne({ where: { name: accountName }, transaction: dbTransaction, lock: dbTransaction.LOCK.UPDATE });
-            if (!account) {
-                account = await Account.create({ name: accountName, balance: 0 }, { transaction: dbTransaction });
-            }
-            const now = new Date();
-            const newBalance = Number(account.balance) + Number(payment.amount);
-            await Transaction.create({
-                description: `Subscrição mensal de ${client.name} (${payment.external_reference})`,
+        const plan = await this.findPlanByCode(payload.plan_code);
+        const provider = normalizeProvider(payload.provider);
+
+        const pending = await SubscriptionPayment.findOne({
+            where: { client_id: client.id, status: "pending" },
+            order: [["id", "DESC"]]
+        });
+
+        if (pending) {
+            throw new Error(`Já existe um pedido por validar (${pending.external_reference}). Aguarde a aprovação do admin.`);
+        }
+
+        const payerPhone = assertPhone(payload.payer_phone || client.phone);
+        const reference = buildSubscriptionReference(plan.code);
+        const proof = String(payload.proof_reference || "").trim().slice(0, 150) || null;
+
+        const payment = await SubscriptionPayment.create({
+            client_id: client.id,
+            plan_id: plan.id,
+            provider,
+            amount: plan.amount,
+            currency: plan.currency || "MZN",
+            status: "pending",
+            payer_phone: payerPhone,
+            external_reference: reference,
+            proof_reference: proof
+        });
+
+        return {
+            payment,
+            reference,
+            plan,
+            provider,
+            provider_label: providerLabel(provider),
+            message: `Referência ${reference} criada. Pague ${Number(plan.amount)} MT por ${providerLabel(provider)} e aguarde a validação do admin.`
+        };
+    }
+
+    /**
+     * Registo manual feito pelo admin: cria o pedido e, por omissão,
+     * valida-o de imediato (pagamento recebido no balcão/carteira).
+     */
+    async createManualPaymentForClient(clientId, payload = {}, adminId = null) {
+        const result = await this.initiateManualPayment(clientId, payload);
+
+        if (payload.activate === false) {
+            return { ...result, activated: false };
+        }
+
+        const payment = await this.validatePaymentByAdmin(result.payment.id, {
+            decision: "approve",
+            adminId,
+            providerReference: payload.proof_reference
+        });
+
+        return { ...result, payment, activated: true };
+    }
+
+    /**
+     * Aprovação/rejeição manual. O plano vem da linha do pagamento,
+     * por isso a referência SUB-M/SUB-Q determina a duração aplicada.
+     */
+async validatePaymentByAdmin(
+    paymentId,
+    {
+        decision = "approve",
+        adminId = null,
+        providerReference = null
+    } = {}
+) {
+    const payment = await SubscriptionPayment.findByPk(paymentId);
+
+    if (!payment) {
+        throw new Error("Pagamento não encontrado.");
+    }
+
+    if (payment.status === "paid") {
+        return payment;
+    }
+
+    if (payment.status !== "pending") {
+        throw new Error(
+            "Só é possível validar ou rejeitar pagamentos pendentes."
+        );
+    }
+
+    if (String(decision).toLowerCase() === "reject") {
+        await payment.update({
+            status: "failed",
+            reviewed_by: adminId,
+            reviewed_at: new Date()
+        });
+
+        return payment;
+    }
+
+    if (String(decision).toLowerCase() !== "approve") {
+        throw new Error("Decisão de pagamento inválida.");
+    }
+
+    return this.applyPaidPayment(payment.id, {
+        providerReference:
+            providerReference ||
+            payment.proof_reference ||
+            payment.provider_reference ||
+            null,
+        adminId
+    });
+}
+
+    // Chamado apenas depois de uma confirmação autenticada do provedor
+    // ou de uma validação manual do admin. A chave externa única e a
+    // transação SQL impedem activação duplicada.
+    async confirmSuccessfulPayment(paymentId, providerReference) {
+        return this.applyPaidPayment(paymentId, { providerReference });
+    }
+async applyPaidPayment(
+    paymentId,
+    {
+        providerReference = null,
+        adminId = null
+    } = {}
+) {
+    const dbTransaction = await sequelize.transaction();
+
+    try {
+        const payment = await SubscriptionPayment.findByPk(paymentId, {
+            transaction: dbTransaction,
+            lock: dbTransaction.LOCK.UPDATE,
+            include: [
+                {
+                    model: SubscriptionPlan,
+                    as: "plan"
+                }
+            ]
+        });
+
+        if (!payment) {
+            throw new Error("Pagamento não encontrado.");
+        }
+
+        if (payment.status === "paid") {
+            await dbTransaction.commit();
+            return payment;
+        }
+
+        if (!["pending", "processing"].includes(payment.status)) {
+            throw new Error(
+                "Este pagamento não pode ser confirmado no estado actual."
+            );
+        }
+
+        if (!payment.plan) {
+            throw new Error("O plano deste pagamento já não existe.");
+        }
+
+        const client = await Client.findByPk(payment.client_id, {
+            transaction: dbTransaction,
+            lock: dbTransaction.LOCK.UPDATE
+        });
+
+        if (!client) {
+            throw new Error(
+                "Aluno associado ao pagamento não encontrado."
+            );
+        }
+
+        const accountName =
+            payment.provider === "mpesa" ? "M-Pesa" : "e-Mola";
+
+        let account = await Account.findOne({
+            where: { name: accountName },
+            transaction: dbTransaction,
+            lock: dbTransaction.LOCK.UPDATE
+        });
+
+        if (!account) {
+            account = await Account.create(
+                {
+                    name: accountName,
+                    balance: 0
+                },
+                {
+                    transaction: dbTransaction
+                }
+            );
+        }
+
+        const now = new Date();
+        const newBalance =
+            Number(account.balance) + Number(payment.amount);
+
+        await Transaction.create(
+            {
+                description: `Subscrição ${planLabel(payment.plan.code)} de ${client.name} (${payment.external_reference})`,
                 incomes: payment.amount,
                 expenses: 0,
                 balance: newBalance,
@@ -318,10 +600,21 @@ class SubscriptionService {
                 client_id: client.id,
                 user_id: null,
                 subscription_payment_id: payment.id
-            }, { transaction: dbTransaction });
-            if (payment.provider === "mpesa") {
-                const paymentMonth = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().slice(0, 7);
-                await MpesaTransaction.create({
+            },
+            {
+                transaction: dbTransaction
+            }
+        );
+
+        if (payment.provider === "mpesa" && providerReference) {
+            const paymentMonth = new Date(
+                now.getTime() + 2 * 60 * 60 * 1000
+            )
+                .toISOString()
+                .slice(0, 7);
+
+            await MpesaTransaction.create(
+                {
                     client_id: client.id,
                     subscription_payment_id: payment.id,
                     transaction_reference: providerReference,
@@ -329,32 +622,71 @@ class SubscriptionService {
                     amount: payment.amount,
                     payment_month: paymentMonth,
                     confirmed_at: now
-                }, { transaction: dbTransaction });
-            }
-            await account.update({ balance: newBalance }, { transaction: dbTransaction });
-
-            const currentExpiry = client.subscription_expires_at
-                ? new Date(client.subscription_expires_at)
-                : now;
-            const base = currentExpiry > now ? currentExpiry : now;
-            const nextExpiry = new Date(base.getTime() + Number(payment.plan.duration_days) * dayMs);
-            await client.update({
-                subscription_started_at: client.subscription_started_at || now,
-                subscription_expires_at: nextExpiry
-            }, { transaction: dbTransaction });
-            await payment.update({
-                status: "paid",
-                provider_reference: providerReference,
-                confirmed_at: now
-            }, { transaction: dbTransaction });
-
-            await dbTransaction.commit();
-            return payment;
-        } catch (error) {
-            await dbTransaction.rollback();
-            throw error;
+                },
+                {
+                    transaction: dbTransaction
+                }
+            );
         }
+
+        await account.update(
+            {
+                balance: newBalance
+            },
+            {
+                transaction: dbTransaction
+            }
+        );
+
+        const currentExpiry = client.subscription_expires_at
+            ? new Date(client.subscription_expires_at)
+            : now;
+
+        const base = currentExpiry > now ? currentExpiry : now;
+
+        const nextExpiry = new Date(
+            base.getTime() +
+            Number(payment.plan.duration_days) * dayMs
+        );
+
+        await client.update(
+            {
+                subscription_started_at:
+                    client.subscription_started_at || now,
+                subscription_expires_at: nextExpiry
+            },
+            {
+                transaction: dbTransaction
+            }
+        );
+
+        await payment.update(
+            {
+                status: "paid",
+                provider_reference:
+                    providerReference ||
+                    payment.provider_reference ||
+                    null,
+                reviewed_by:
+                    adminId ?? payment.reviewed_by ?? null,
+                reviewed_at: adminId
+                    ? now
+                    : payment.reviewed_at,
+                confirmed_at: now
+            },
+            {
+                transaction: dbTransaction
+            }
+        );
+
+        await dbTransaction.commit();
+
+        return payment;
+    } catch (error) {
+        await dbTransaction.rollback();
+        throw error;
     }
+}
 }
 
 export { subscriptionState, GRACE_DAYS };

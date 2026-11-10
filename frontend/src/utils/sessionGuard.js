@@ -30,9 +30,36 @@ export const SESSION_KEYS = {
     }
 };
 
-/* Política de inatividade (deve coincidir com o backend). */
-export const ADMIN_IDLE_MS = 15 * 60 * 1000; // 15 minutos
-export const CLIENT_IDLE_MS = 30 * 60 * 1000; // 30 minutos
+/*
+ * Política de inatividade.
+ *
+ * O backend manda: `ADMIN_IDLE_MINUTES` em backend/.env.
+ * Se este valor for maior do que o do servidor, o browser deixa a UI
+ * aberta e a API responde 401; se for menor, o utilizador é expulso
+ * antes do tempo. Mantenha os dois alinhados.
+ *
+ * Para alterar sem tocar em código, defina em frontend/.env:
+ *   VITE_ADMIN_IDLE_MINUTES=60
+ *   VITE_CLIENT_IDLE_MINUTES=30
+ */
+const readMinutes = (value, fallback) => {
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const ADMIN_IDLE_MINUTES = readMinutes(
+    import.meta.env.VITE_ADMIN_IDLE_MINUTES,
+    60
+);
+
+export const CLIENT_IDLE_MINUTES = readMinutes(
+    import.meta.env.VITE_CLIENT_IDLE_MINUTES,
+    30
+);
+
+export const ADMIN_IDLE_MS = ADMIN_IDLE_MINUTES * 60 * 1000;
+export const CLIENT_IDLE_MS = CLIENT_IDLE_MINUTES * 60 * 1000;
 
 // Não escrever no localStorage a cada mousemove.
 const WRITE_THROTTLE_MS = 5000;
