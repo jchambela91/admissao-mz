@@ -16,7 +16,9 @@ const exam = ref(null);
 const questions = ref([]);
 const examQuestions = ref([]);
 const answerQuestions = ref([]);
-const answerValues = ref({});
+const answerDrafts = ref({});
+const answerSnapshots = ref({});
+const savingAnswerId = ref(null);
 
 const loading = ref(false);
 const loadingQuestions = ref(false);
@@ -84,8 +86,30 @@ const totalMarks = computed(() => {
     }, 0);
 });
 
+// Enquanto o exame está em revisão as questões ainda não foram
+// aprovadas em exam_questions; nesse caso o cabeçalho mostra o
+// conjunto extraído e a cotação definida no exame.
+const displayedQuestionCount = computed(() =>
+    examQuestions.value.length || answerQuestions.value.length
+);
+
+const displayedMarks = computed(() =>
+    totalMarks.value > 0
+        ? totalMarks.value
+        : Number(exam.value?.total_marks || 0)
+);
+
 const completedAnswers = computed(() =>
-    answerQuestions.value.filter((question) => answerValues.value[question.question_number]).length
+    answerQuestions.value.filter((question) => {
+        const draft = answerDrafts.value[question.id];
+
+        return Boolean(
+            draft &&
+            String(draft.statement || "").trim() &&
+            String(draft.answer || "").trim() &&
+            String(draft.question_number ?? "").trim()
+        );
+    }).length
 );
 
 // =====================================================
@@ -225,21 +249,183 @@ const loadExamQuestions = async () => {
     }
 };
 
+const buildAnswerDraft = (question) => {
+    const correct = question.options?.find((option) => option.is_correct === true);
+
+    return {
+        question_number: question.question_number ?? "",
+        statement: question.statement || "",
+        answer: String(correct?.option_letter || "").toUpperCase(),
+        answer_text: correct?.option_text || ""
+    };
+};
+
 const loadAnswerQuestions = async () => {
     try {
         const response = await api.get(`/extraction/exams/${examId}/questions`);
         answerQuestions.value = response.data.questions || [];
-        answerValues.value = Object.fromEntries(
-            answerQuestions.value.map((question) => {
-                const correct = question.options?.find((option) => option.is_correct === true);
-                return [question.question_number, correct?.option_letter || ""];
-            })
+        answerDrafts.value = Object.fromEntries(
+            answerQuestions.value.map((question) => [
+                question.id,
+                buildAnswerDraft(question)
+            ])
+        );
+        answerSnapshots.value = Object.fromEntries(
+            answerQuestions.value.map((question) => [
+                question.id,
+                buildAnswerDraft(question)
+            ])
         );
     } catch (err) {
         // Exames montados manualmente podem não ter questões extraídas.
         answerQuestions.value = [];
-        answerValues.value = {};
+        answerDrafts.value = {};
+        answerSnapshots.value = {};
     }
+};
+
+const questionLetters = (question) =>
+    (question.options || [])
+        .map((option) => String(option.option_letter).toUpperCase())
+        .filter(Boolean);
+
+const normalizeAnswer = (question) => {
+    const draft = answerDrafts.value[question.id];
+
+    if (!draft) return;
+
+    draft.answer = String(draft.answer || "")
+        .toUpperCase()
+        .replace(/[^A-Z]/g, "")
+        .slice(0, 2);
+};
+
+// Ao trocar a alternativa correta, o texto da resposta passa a
+// ser o texto dessa alternativa tal como está no banco.
+const loadAnswerTextForLetter = (question) => {
+    const draft = answerDrafts.value[question.id];
+
+    if (!draft) return;
+
+    normalizeAnswer(question);
+
+    const option = (question.options || []).find(
+        (item) =>
+            String(item.option_letter).toUpperCase() ===
+            String(draft.answer).toUpperCase()
+    );
+
+    draft.answer_text = option?.option_text || "";
+};
+
+const isDraftDirty = (question) => {
+    const draft = answerDrafts.value[question.id];
+    const snapshot = answerSnapshots.value[question.id];
+
+    if (!draft || !snapshot) return false;
+
+    return (
+        String(draft.statement || "").trim() !==
+            String(snapshot.statement || "").trim() ||
+        String(draft.question_number ?? "").trim() !==
+            String(snapshot.question_number ?? "").trim() ||
+        String(draft.answer || "").trim().toUpperCase() !==
+            String(snapshot.answer || "").trim().toUpperCase() ||
+        String(draft.answer_text || "").trim() !==
+            String(snapshot.answer_text || "").trim()
+    );
+};
+
+const validateDraft = (question) => {
+    const draft = answerDrafts.value[question.id];
+    const number = Number(draft?.question_number);
+    const letters = questionLetters(question);
+
+    if (!String(draft?.statement || "").trim()) {
+        throw new Error(
+            `Escreva o enunciado da questão ${draft?.question_number || ""}.`.trim()
+        );
+    }
+
+    if (!Number.isInteger(number) || number < 1) {
+        throw new Error("O número da questão deve ser um inteiro positivo.");
+    }
+
+    const letter = String(draft.answer || "").trim().toUpperCase();
+
+    if (!letters.includes(letter)) {
+        throw new Error(
+            `A resposta da questão ${number} deve ser uma das alternativas: ${letters.join(", ") || "sem alternativas definidas"}.`
+        );
+    }
+
+    return { number, letter };
+};
+
+const saveAnswerDraft = async (question, showMessage = true) => {
+    savingAnswerId.value = question.id;
+
+    try {
+        const { number, letter } = validateDraft(question);
+        const draft = answerDrafts.value[question.id];
+        const statement = String(draft.statement).trim();
+        const answerText = String(draft.answer_text || "").trim();
+
+        await api.put(`/extraction/questions/${question.id}`, {
+            statement,
+            question_number: number,
+            answer: letter,
+            answer_text: answerText
+        });
+
+        question.statement = statement;
+        question.question_number = number;
+        (question.options || []).forEach((option) => {
+            const isCorrect =
+                String(option.option_letter).toUpperCase() === letter;
+
+            option.is_correct = isCorrect;
+
+            if (isCorrect) {
+                option.option_text = answerText;
+            }
+        });
+
+        answerDrafts.value[question.id] = {
+            question_number: number,
+            statement,
+            answer: letter,
+            answer_text: answerText
+        };
+        answerSnapshots.value[question.id] = { ...answerDrafts.value[question.id] };
+
+        if (showMessage) {
+            success.value = `Questão ${number} guardada.`;
+        }
+
+        return true;
+    } catch (err) {
+        error.value =
+            err.response?.data?.message ||
+            err.message ||
+            `Não foi possível guardar a questão ${question.question_number || question.id}.`;
+
+        return false;
+    } finally {
+        savingAnswerId.value = null;
+    }
+};
+
+const saveAllAnswerDrafts = async () => {
+    for (const question of answerQuestions.value) {
+        if (!isDraftDirty(question)) continue;
+
+        const saved = await saveAnswerDraft(question, false);
+
+        if (!saved) return false;
+    }
+
+    return true;
 };
 
 const validateAnswersAndPublish = async () => {
@@ -249,17 +435,39 @@ const validateAnswersAndPublish = async () => {
         return;
     }
     if (completedAnswers.value !== answerQuestions.value.length) {
-        error.value = "Preencha a resposta de todas as questões antes de publicar.";
+        error.value = "Preencha o número e a resposta de todas as questões antes de publicar.";
         return;
     }
 
     validatingPublication.value = true;
     try {
+        const numbers = new Set();
+
+        for (const question of answerQuestions.value) {
+            const { number } = validateDraft(question);
+
+            if (numbers.has(number)) {
+                throw new Error(
+                    `O número ${number} está repetido. Cada questão precisa do seu próprio número.`
+                );
+            }
+
+            numbers.add(number);
+        }
+
+        const savedAll = await saveAllAnswerDrafts();
+
+        if (!savedAll) return;
+
         const answers = Object.fromEntries(
-            answerQuestions.value.map((question) => [
-                String(question.question_number),
-                answerValues.value[question.question_number]
-            ])
+            answerQuestions.value.map((question) => {
+                const draft = answerDrafts.value[question.id];
+
+                return [
+                    String(Number(draft.question_number)),
+                    String(draft.answer).trim().toUpperCase()
+                ];
+            })
         );
         const response = await api.post(
             `/exams/${examId}/validate-publish`,
@@ -268,7 +476,10 @@ const validateAnswersAndPublish = async () => {
         success.value = response.data.message || "Exame publicado com sucesso.";
         await loadAll();
     } catch (err) {
-        error.value = err.response?.data?.message || "Não foi possível validar e publicar o exame.";
+        error.value =
+            err.response?.data?.message ||
+            err.message ||
+            "Não foi possível validar e publicar o exame.";
     } finally {
         validatingPublication.value = false;
     }
@@ -351,7 +562,6 @@ const loadAll = async () => {
     try {
         await Promise.all([
             loadExam(),
-            loadQuestions(),
             loadExamQuestions(),
             loadAnswerQuestions()
         ]);
@@ -706,14 +916,14 @@ onMounted(() => {
                 <div class="summary-box">
                     <span>Questões</span>
                     <strong>
-                        {{ examQuestions.length }}
+                        {{ displayedQuestionCount }}
                     </strong>
                 </div>
 
                 <div class="summary-box">
                     <span>Cotação</span>
                     <strong>
-                        {{ totalMarks.toFixed(2) }}
+                        {{ displayedMarks.toFixed(2) }}
                     </strong>
                 </div>
 
@@ -811,7 +1021,7 @@ onMounted(() => {
                     <small>Cotação definida</small>
 
                     <strong>
-                        {{ totalMarks.toFixed(2) }}
+                        {{ displayedMarks.toFixed(2) }}
                     </strong>
                 </div>
 
@@ -934,7 +1144,7 @@ onMounted(() => {
                 <div>
                     <span class="answer-review-eyebrow">Validação do gabarito</span>
                     <h3>Respostas do exame</h3>
-                    <p>Confira a pergunta e indique a alternativa correta em cada linha.</p>
+                    <p>Corrija o enunciado, indique a alternativa correta e confirme o número que identifica a resposta.</p>
                 </div>
                 <span class="answer-progress">
                     {{ completedAnswers }}/{{ answerQuestions.length }} respondidas
@@ -947,35 +1157,100 @@ onMounted(() => {
                     :key="question.id"
                     class="answer-question-row"
                 >
-                    <div class="answer-question-title">
-                        <span class="answer-number">{{ question.question_number }}</span>
-                        <p>{{ question.statement || 'Enunciado não extraído' }}</p>
-                    </div>
                     <label
-                        class="answer-input-label"
-                        :for="`answer-${question.id}`"
-                    >Resposta correta</label>
-                    <select
-                        :id="`answer-${question.id}`"
-                        v-model="answerValues[question.question_number]"
-                        class="form-select answer-input"
-                        :disabled="question.status === 'approved'"
+                        class="answer-field-label"
+                        :for="`answer-statement-${question.id}`"
                     >
-                        <option value="">Escolha a resposta</option>
-                        <option
-                            v-for="option in question.options || []"
-                            :key="option.id || option.option_letter"
-                            :value="option.option_letter"
+                        Questão {{ question.question_number || '?' }} — enunciado editável
+                    </label>
+                    <textarea
+                        :id="`answer-statement-${question.id}`"
+                        v-model="answerDrafts[question.id].statement"
+                        class="form-control answer-statement-input"
+                        rows="2"
+                        :disabled="savingAnswerId === question.id"
+                    ></textarea>
+
+                    <div class="answer-field answer-field-answer">
+                        <label
+                            class="answer-field-label"
+                            :for="`answer-${question.id}`"
+                        >Alternativa correta (A · B · C · D · E)</label>
+                        <select
+                            :id="`answer-${question.id}`"
+                            v-model="answerDrafts[question.id].answer"
+                            class="form-select answer-select"
+                            :disabled="savingAnswerId === question.id"
+                            @change="loadAnswerTextForLetter(question)"
                         >
-                            {{ option.option_letter }}
-                        </option>
-                    </select>
+                            <option value="">Escolha a alternativa</option>
+                            <option
+                                v-for="letter in questionLetters(question)"
+                                :key="letter"
+                                :value="letter"
+                            >
+                                {{ letter }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="answer-field answer-field-answer">
+                        <label
+                            class="answer-field-label"
+                            :for="`answer-text-${question.id}`"
+                        >Texto da resposta — editável</label>
+                        <textarea
+                            :id="`answer-text-${question.id}`"
+                            v-model="answerDrafts[question.id].answer_text"
+                            class="form-control answer-text-input"
+                            rows="2"
+                            placeholder="Escreva o texto da resposta correta"
+                            :disabled="savingAnswerId === question.id"
+                        ></textarea>
+                    </div>
+
+                    <div class="answer-bottom-row">
+                        <div class="answer-field answer-field-number">
+                            <label
+                                class="answer-field-label"
+                                :for="`answer-number-${question.id}`"
+                            >Nº da questão (ID da resposta)</label>
+                            <input
+                                :id="`answer-number-${question.id}`"
+                                v-model.number="answerDrafts[question.id].question_number"
+                                type="number"
+                                min="1"
+                                step="1"
+                                class="form-control answer-number-input"
+                                :disabled="savingAnswerId === question.id"
+                            />
+                        </div>
+
+                        <div class="answer-save">
+                            <button
+                                type="button"
+                                class="btn btn-outline-primary"
+                                :disabled="
+                                    savingAnswerId === question.id ||
+                                    !isDraftDirty(question)
+                                "
+                                @click="saveAnswerDraft(question)"
+                            >
+                                <span
+                                    v-if="savingAnswerId === question.id"
+                                    class="spinner-border spinner-border-sm me-2"
+                                ></span>
+                                <i v-else class="bi bi-save me-2"></i>
+                                Guardar
+                            </button>
+                        </div>
+                    </div>
                 </article>
             </div>
 
             <div class="answer-review-footer">
                 <small>
-                    A publicação só avança quando todas as questões estão numeradas e têm uma resposta válida.
+                    As edições são guardadas antes de publicar. Todas as questões precisam de número e resposta válida.
                 </small>
                 <button
                     type="button"
@@ -992,340 +1267,6 @@ onMounted(() => {
                 </button>
             </div>
         </section>
-
-        <!-- ========================================= -->
-        <!-- ADICIONAR QUESTÃO -->
-        <!-- ========================================= -->
-
-        <div class="add-question-card">
-
-            <div class="section-heading">
-
-                <div class="section-icon">
-                    <i class="bi bi-plus-lg"></i>
-                </div>
-
-                <div>
-                    <h3>
-                        Adicionar questão
-                    </h3>
-
-                    <p>
-                        Selecione uma questão já cadastrada
-                        no banco de questões.
-                    </p>
-                </div>
-
-            </div>
-
-            <div class="row g-3 align-items-end">
-
-                <div class="col-lg-8">
-
-                    <label class="form-label">
-                        Questão
-                    </label>
-
-                    <select
-                        v-model="selectedQuestionId"
-                        class="form-select"
-                        :disabled="loadingQuestions || saving"
-                    >
-                        <option value="">
-                            {{
-                                loadingQuestions
-                                    ? "A carregar questões..."
-                                    : "Selecione uma questão"
-                            }}
-                        </option>
-
-                        <option
-                            v-for="question in availableQuestions"
-                            :key="question.id"
-                            :value="question.id"
-                        >
-                            #{{ question.id }}
-                            —
-                            {{
-                                truncate(
-                                    question.statement,
-                                    130
-                                )
-                            }}
-                        </option>
-                    </select>
-
-                    <small class="text-muted">
-                        {{ availableQuestions.length }}
-                        questão(ões) disponível(eis)
-                    </small>
-
-                </div>
-
-                <div class="col-lg-2">
-
-                    <label class="form-label">
-                        Cotação
-                    </label>
-
-                    <input
-                        v-model.number="newQuestionMarks"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        class="form-control"
-                        :disabled="saving"
-                    />
-
-                </div>
-
-                <div class="col-lg-2">
-
-                    <button
-                        type="button"
-                        class="btn btn-primary w-100"
-                        :disabled="
-                            saving ||
-                            loadingQuestions ||
-                            !selectedQuestionId
-                        "
-                        @click="addQuestion"
-                    >
-                        <span
-                            v-if="saving"
-                            class="spinner-border spinner-border-sm me-2"
-                        ></span>
-
-                        <i
-                            v-else
-                            class="bi bi-plus-lg me-2"
-                        ></i>
-
-                        Adicionar
-                    </button>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <!-- ========================================= -->
-        <!-- QUESTÕES DO EXAME -->
-        <!-- ========================================= -->
-
-        <div class="questions-card">
-
-            <div class="questions-header">
-
-                <div>
-                    <h3>
-                        Questões selecionadas
-                    </h3>
-
-                    <p>
-                        Organize a ordem e defina a
-                        cotação de cada questão.
-                    </p>
-                </div>
-
-                <button
-                    v-if="examQuestions.length"
-                    type="button"
-                    class="btn btn-outline-primary"
-                    :disabled="saving"
-                    @click="saveOrder()"
-                >
-                    <i class="bi bi-check2 me-2"></i>
-                    Guardar ordem
-                </button>
-
-            </div>
-
-            <!-- SEM QUESTÕES -->
-
-            <div
-                v-if="examQuestions.length === 0"
-                class="empty-questions"
-            >
-                <div class="empty-icon">
-                    <i class="bi bi-list-check"></i>
-                </div>
-
-                <h4>
-                    Nenhuma questão adicionada
-                </h4>
-
-                <p>
-                    Selecione questões acima para
-                    começar a montar este exame.
-                </p>
-            </div>
-
-            <!-- LISTA -->
-
-            <div
-                v-else
-                class="question-list"
-            >
-
-                <div
-                    v-for="(item, index) in examQuestions"
-                    :key="item.id"
-                    class="question-item"
-                >
-
-                    <!-- NÚMERO -->
-
-                    <div class="question-number">
-                        {{ index + 1 }}
-                    </div>
-
-                    <!-- CONTEÚDO -->
-
-                    <div class="question-content">
-
-                        <div class="question-tags">
-
-                            <span class="tag">
-                                {{ getQuestionType(item) }}
-                            </span>
-
-                            <span class="tag">
-                                <i class="bi bi-book me-1"></i>
-                                {{ getQuestionTopic(item) }}
-                            </span>
-
-                        </div>
-
-                        <h4>
-                            {{ getQuestionStatement(item) }}
-                        </h4>
-
-                    </div>
-
-                    <!-- COTAÇÃO -->
-
-                    <div class="question-marks">
-
-                        <label>
-                            Cotação
-                        </label>
-
-                        <input
-                            v-model.number="item.marks"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            class="form-control"
-                            @change="updateMarks(item)"
-                        />
-
-                    </div>
-
-                    <!-- ORDEM -->
-
-                    <div class="order-actions">
-
-                        <button
-                            type="button"
-                            class="btn btn-light border"
-                            title="Subir"
-                            :disabled="
-                                index === 0 ||
-                                saving
-                            "
-                            @click="moveQuestion(index, -1)"
-                        >
-                            <i class="bi bi-chevron-up"></i>
-                        </button>
-
-                        <button
-                            type="button"
-                            class="btn btn-light border"
-                            title="Descer"
-                            :disabled="
-                                index ===
-                                examQuestions.length - 1 ||
-                                saving
-                            "
-                            @click="moveQuestion(index, 1)"
-                        >
-                            <i class="bi bi-chevron-down"></i>
-                        </button>
-
-                    </div>
-
-                    <!-- REMOVER -->
-
-                    <button
-                        type="button"
-                        class="btn btn-outline-danger remove-button"
-                        title="Remover do exame"
-                        :disabled="saving"
-                        @click="removeQuestion(item)"
-                    >
-                        <i class="bi bi-trash"></i>
-                    </button>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <!-- ========================================= -->
-        <!-- RODAPÉ -->
-        <!-- ========================================= -->
-
-        <div
-            v-if="examQuestions.length"
-            class="bottom-summary"
-        >
-
-            <div>
-                <span>
-                    Total de questões
-                </span>
-
-                <strong>
-                    {{ examQuestions.length }}
-                </strong>
-            </div>
-
-            <div>
-                <span>
-                    Cotação total
-                </span>
-
-                <strong>
-                    {{ totalMarks.toFixed(2) }}
-                </strong>
-            </div>
-
-            <div
-                v-if="exam"
-                class="comparison"
-            >
-                <span>
-                    Cotação configurada no exame
-                </span>
-
-                <strong
-                    :class="{
-                        valid:
-                            Number(exam.total_marks) ===
-                            Number(totalMarks),
-                        invalid:
-                            Number(exam.total_marks) !==
-                            Number(totalMarks)
-                    }"
-                >
-                    {{ Number(exam.total_marks || 0).toFixed(2) }}
-                </strong>
-            </div>
-
-        </div>
 
     </template>
 
@@ -1653,9 +1594,93 @@ onMounted(() => {
     font-weight: 700;
 }
 
-.answer-input {
-    max-width: 230px;
-    margin-left: 39px;
+.answer-field-answer {
+    margin-bottom: 10px;
+}
+
+.answer-select {
+    max-width: 96px;
+    padding-left: 0.5rem;
+    padding-right: 1.5rem;
+    background-position: right 0.4rem center;
+    font-weight: 700;
+    text-align: center;
+}
+
+.answer-text-input {
+    width: 100%;
+    border: 1px solid #dfe5ec;
+    border-radius: 10px;
+    color: #253143;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.answer-text-input:focus {
+    border-color: #8fb8d8;
+    box-shadow: 0 0 0 3px rgba(59, 120, 152, 0.12);
+}
+
+.answer-field-label {
+    display: block;
+    margin-bottom: 5px;
+    color: #697586;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.answer-statement-input {
+    width: 100%;
+    margin-bottom: 10px;
+    border: 1px solid #dfe5ec;
+    border-radius: 10px;
+    color: #253143;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.answer-statement-input:focus {
+    border-color: #8fb8d8;
+    box-shadow: 0 0 0 3px rgba(59, 120, 152, 0.12);
+}
+
+.answer-bottom-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.answer-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.answer-field-number {
+    max-width: 170px;
+}
+
+.answer-number-input {
+    max-width: 96px;
+    text-align: center;
+    font-weight: 700;
+}
+
+.answer-hint {
+    margin-top: 4px;
+    color: #8a94a6;
+    font-size: 0.68rem;
+}
+
+.answer-save {
+    margin-left: auto;
+    align-self: center;
 }
 
 .answer-review-footer {

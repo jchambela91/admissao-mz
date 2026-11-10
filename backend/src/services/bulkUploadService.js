@@ -1122,24 +1122,34 @@ const getAutoPublishReadiness = async (exam) => {
         };
     }
 
+    // A numeração pode começar em qualquer número (as
+    // brochuras da UEM, por exemplo, vão da 41 à 80), mas
+    // tem de ser contínua e crescente.
     for (let index = 0; index < expected; index++) {
         const question = questions[index];
-        if (Number(question.question_number) !== index + 1) {
+        const number = Number(question.question_number);
+        const previous = index > 0 ? Number(questions[index - 1].question_number) : null;
+
+        if (
+            !Number.isInteger(number) ||
+            number < 1 ||
+            (previous !== null && number !== previous + 1)
+        ) {
             return {
                 ready: false,
-                reason: `numeração fora de ordem na questão ${index + 1}`
+                reason: `numeração fora de ordem na questão ${number || index + 1}`
             };
         }
         if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
             return {
                 ready: false,
-                reason: `enunciado ou alternativas incompletos na questão ${index + 1}`
+                reason: `enunciado ou alternativas incompletos na questão ${number}`
             };
         }
         if (question.options.filter((option) => option.is_correct === true).length !== 1) {
             return {
                 ready: false,
-                reason: `resposta por confirmar na questão ${index + 1}`
+                reason: `resposta por confirmar na questão ${number}`
             };
         }
     }
@@ -1156,13 +1166,26 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
         include: [{ model: ExtractedQuestionOption, as: "options" }],
         order: [["question_number", "ASC"]]
     });
-    const expected = Number(exam.total_questions);
 
-    if (!Number.isInteger(expected) || expected < 1 || questions.length !== expected) {
+    // Exames importados de brochuras podem começar em qualquer
+    // número (por exemplo 41..80). O total declarado só serve
+    // de conferência quando existe; caso contrário a extração
+    // define o total.
+    const declared = Number(exam.total_questions);
+    const expected =
+        Number.isInteger(declared) && declared > 0
+            ? declared
+            : questions.length;
+
+    if (expected < 1 || questions.length !== expected) {
         throw new Error(
             `O exame precisa de ${expected || "um número válido de"} questões; ` +
             `foram encontradas ${questions.length}.`
         );
+    }
+
+    if (!(declared > 0)) {
+        await exam.update({ total_questions: expected });
     }
 
     // Validar tudo antes de alterar respostas para não deixar o exame
@@ -1170,35 +1193,36 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
     const assignments = [];
     for (let index = 0; index < expected; index++) {
         const question = questions[index];
-        if (Number(question.question_number) !== index + 1) {
-            throw new Error(`A questão ${index + 1} está fora de ordem ou em falta.`);
+        const number = Number(question.question_number);
+        const previous = index > 0 ? Number(questions[index - 1].question_number) : null;
+
+        if (
+            !Number.isInteger(number) ||
+            number < 1 ||
+            (previous !== null && number !== previous + 1)
+        ) {
+            throw new Error(`A questão ${number || index + 1} está fora de ordem ou em falta.`);
         }
         if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
-            throw new Error(`A questão ${index + 1} não tem enunciado ou alternativas suficientes.`);
+            throw new Error(`A questão ${number} não tem enunciado ou alternativas suficientes.`);
         }
-        const letter = String(answers[String(index + 1)] || "").trim().toUpperCase();
+        const letter = String(answers[String(number)] || "").trim().toUpperCase();
         const correctOption = question.options.find(
             (option) => String(option.option_letter).toUpperCase() === letter
         );
         if (!correctOption) {
-            throw new Error(`Indique uma resposta válida para a questão ${index + 1}.`);
+            throw new Error(`Indique uma resposta válida para a questão ${number}.`);
         }
-        if (
-            question.status === "approved" &&
-            !correctOption.is_correct
-        ) {
-            throw new Error(
-                `A questão ${index + 1} já foi aprovada; altere-a na gestão de questões.`
-            );
-        }
-        assignments.push({ question, correctOption });
+        assignments.push({ question, letter });
     }
 
-    for (const { question, correctOption } of assignments) {
-        if (question.status === "approved") continue;
-        for (const option of question.options) {
-            await option.update({ is_correct: option.id === correctOption.id });
-        }
+    // Gravar o gabarito na questão extraída; quando a questão já
+    // está aprovada, o serviço replica-o na questão oficial.
+    for (const { question, letter } of assignments) {
+        await ExtractedQuestionService.update(
+            question.id,
+            { answer: letter }
+        );
     }
 
     const readiness = await getAutoPublishReadiness(exam);

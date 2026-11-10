@@ -63,22 +63,82 @@ class ExtractedQuestionService {
             await this.findById(id);
 
 
+        const {
+            options,
+            answer,
+            answer_text,
+            ...questionData
+        } = data;
+
+
+        const letter =
+            answer === undefined ||
+            answer === null
+                ? null
+                : String(answer)
+                    .trim()
+                    .toUpperCase();
+
+
         if (
-            question.status ===
-            "approved"
+            letter &&
+            !question.options.some(
+                option =>
+                    String(option.option_letter)
+                        .toUpperCase() === letter
+            )
         ) {
 
             throw new Error(
-                "Esta questão já foi aprovada"
+                `A alternativa "${letter}" não existe nesta questão`
             );
 
         }
 
 
-        const {
-            options,
-            ...questionData
-        } = data;
+        // O número da questão é o identificador do gabarito e
+        // do exame publicado; não pode repetir-se no exame.
+        if (
+            questionData.question_number !== undefined &&
+            questionData.question_number !== null &&
+            String(questionData.question_number).trim() !== ""
+        ) {
+
+            const number = Number(
+                questionData.question_number
+            );
+
+
+            if (!Number.isInteger(number) || number < 1) {
+
+                throw new Error(
+                    "O número da questão deve ser um inteiro positivo"
+                );
+
+            }
+
+
+            questionData.question_number = number;
+
+
+            const duplicated =
+                await ExtractedQuestion.findOne({
+                    where: {
+                        exam_id: question.exam_id,
+                        question_number: number
+                    }
+                });
+
+
+            if (duplicated && duplicated.id !== question.id) {
+
+                throw new Error(
+                    `Já existe a questão nº ${number} neste exame`
+                );
+
+            }
+
+        }
 
 
         await question.update(
@@ -113,23 +173,161 @@ class ExtractedQuestionService {
 
                             image:
                                 option.image ||
-                                null,
-
-                            is_correct:
+                                null,                            is_correct:
                                 option.is_correct ??
                                 null
-
                         })
                     )
 
                 );
 
+        } else if (letter) {
+
+            const answerText =
+                answer_text === undefined ||
+                answer_text === null
+                    ? null
+                    : String(answer_text).trim();
+
+
+            for (const option of question.options) {
+
+                const isCorrect =
+                    String(option.option_letter)
+                        .toUpperCase() === letter;
+
+
+                const changes = {
+                    is_correct: isCorrect
+                };
+
+
+                // O texto da resposta é o texto da alternativa
+                // correta; as restantes alternativas ficam intactas.
+                if (isCorrect && answerText !== null) {
+
+                    changes.option_text = answerText;
+
+                }
+
+
+                await option.update(
+                    changes
+                );
+
+            }
+
         }
+
+
+        await this.syncApprovedQuestion(
+            question
+        );
 
 
         return await this.findById(
             id
         );
+
+    }
+
+
+    // ==================================================
+    // MANTER A QUESTÃO OFICIAL EM SINCRONIA
+    // Questões aprovadas vivem também em questions,
+    // question_options e exam_questions. Sem esta cópia,
+    // editar o enunciado ou o gabarito não chegaria ao
+    // exame que o aluno responde.
+    // ==================================================
+
+    async syncApprovedQuestion(question) {
+
+        if (
+            !question ||
+            question.status !== "approved" ||
+            !question.approved_question_id
+        ) {
+
+            return;
+
+        }
+
+
+        const fresh =
+            await this.findById(
+                question.id
+            );
+
+
+        await Question.update(
+            {
+                statement:
+                    fresh.statement
+            },
+            {
+                where: {
+                    id: fresh.approved_question_id
+                }
+            }
+        );
+
+
+        const officialOptions =
+            await QuestionOption.findAll({
+                where: {
+                    question_id:
+                        fresh.approved_question_id
+                }
+            });
+
+
+        for (const option of officialOptions) {
+
+            const extracted =
+                (fresh.options || []).find(
+                    item =>
+                        String(item.option_letter)
+                            .toUpperCase() ===
+                        String(option.option_letter)
+                            .toUpperCase()
+                );
+
+
+            if (!extracted) continue;
+
+
+            await option.update({
+                is_correct:
+                    extracted.is_correct === true,
+
+                option_text:
+                    extracted.option_text,
+
+                image:
+                    extracted.image || null
+            });
+
+        }
+
+
+        if (fresh.question_number) {
+
+            await ExamQuestion.update(
+                {
+                    question_number:
+                        fresh.question_number
+                },
+                {
+                    where: {
+                        exam_id: fresh.exam_id,
+
+                        question_id:
+                            fresh.approved_question_id
+                    }
+                }
+            );
+
+        }
 
     }
 
