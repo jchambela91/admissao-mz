@@ -840,9 +840,38 @@ const loadExamDocument =
         } catch (err) {
             console.error("Erro ao carregar PDF do exame:", err);
             pdfPageCount.value = 0;
-            documentError.value =
-                (typeof err.response?.data?.message === "string" && err.response.data.message) ||
-                "Não foi possível abrir o enunciado PDF deste exame.";
+
+            /*
+             * Com responseType "blob" o corpo do erro também é um
+             * Blob, por isso err.response.data.message era sempre
+             * undefined e só aparecia o texto genérico — sem se
+             * saber se foi 404 (documento em falta no servidor) ou
+             * 500 (ficheiro ilegível). Aqui lê-se o corpo do erro e
+             * junta-se o código HTTP.
+             */
+            const status = err.response?.status;
+            let serverMessage = "";
+
+            try {
+                const data = err.response?.data;
+
+                if (data instanceof Blob) {
+                    const text = await data.text();
+                    serverMessage = String(
+                        JSON.parse(text)?.message || ""
+                    ).trim();
+                } else if (typeof data?.message === "string") {
+                    serverMessage = data.message.trim();
+                }
+            } catch (error) {
+                serverMessage = "";
+            }
+
+            const suffix = status ? ` (HTTP ${status})` : "";
+
+            documentError.value = serverMessage
+                ? `${serverMessage}${suffix}`
+                : `Não foi possível abrir o enunciado PDF deste exame.${suffix}`;
         } finally {
             documentLoading.value = false;
         }

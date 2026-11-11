@@ -14,6 +14,76 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BACKEND_ROOT = path.resolve(__dirname, "../..");
 
 
+// ======================================================
+// RESOLUÇÃO DO FICHEIRO EM DISCO
+//
+// exam_documents.file_path guarda o caminho que o multer
+// devolveu no upload — frequentemente absoluto (ex.:
+// D:\Projectos\...\src\uploads\exams\x.pdf). Quando a base
+// de dados é levada para outro servidor esse caminho deixa
+// de existir e o enunciado nunca é servido, apesar de o
+// ficheiro estar em src/uploads. Aqui tenta-se o caminho
+// gravado e, se falhar, procura-se o mesmo nome de
+// ficheiro dentro das pastas de upload.
+// ======================================================
+
+const UPLOAD_ROOTS = [
+    path.join(BACKEND_ROOT, "src", "uploads"),
+    path.join(BACKEND_ROOT, "uploads")
+].filter((root) => fs.existsSync(root));
+
+const findUploadedFile = (fileName) => {
+    if (!fileName) {
+        return null;
+    }
+
+    const queue = [...UPLOAD_ROOTS];
+
+    while (queue.length) {
+        const directory = queue.shift();
+
+        let entries;
+
+        try {
+            entries = fs.readdirSync(directory, { withFileTypes: true });
+        } catch (error) {
+            continue;
+        }
+
+        for (const entry of entries) {
+            const fullPath = path.join(directory, entry.name);
+
+            if (entry.isDirectory()) {
+                queue.push(fullPath);
+                continue;
+            }
+
+            if (entry.name === fileName) {
+                return fullPath;
+            }
+        }
+    }
+
+    return null;
+};
+
+const resolveDocumentPath = (filePath) => {
+    if (!filePath) {
+        return null;
+    }
+
+    const absolutePath = path.isAbsolute(filePath)
+        ? filePath
+        : path.resolve(BACKEND_ROOT, filePath);
+
+    if (fs.existsSync(absolutePath)) {
+        return absolutePath;
+    }
+
+    return findUploadedFile(path.basename(filePath));
+};
+
+
 class ExamDocumentService {
 
     async upload(examId,file,documentType){
@@ -221,18 +291,14 @@ class ExamDocumentService {
 
 
         // Caminho guardado pode ser absoluto ou
-        // relativo à raiz do backend; resolver de
-        // forma robusta e confirmar em disco.
+        // relativo à raiz do backend; se não existir
+        // neste servidor, procura-se pelo nome dentro
+        // de src/uploads (BD copiada de outra máquina).
         const absolutePath =
-            path.isAbsolute(document.file_path)
-                ? document.file_path
-                : path.resolve(
-                    BACKEND_ROOT,
-                    document.file_path
-                );
+            resolveDocumentPath(document.file_path);
 
 
-        if (!fs.existsSync(absolutePath)) {
+        if (!absolutePath) {
             return null;
         }
 
@@ -292,15 +358,10 @@ class ExamDocumentService {
 
 
         const absolutePath =
-            path.isAbsolute(document.file_path)
-                ? document.file_path
-                : path.resolve(
-                    BACKEND_ROOT,
-                    document.file_path
-                );
+            resolveDocumentPath(document.file_path);
 
 
-        if (!fs.existsSync(absolutePath)) {
+        if (!absolutePath) {
             return null;
         }
 
