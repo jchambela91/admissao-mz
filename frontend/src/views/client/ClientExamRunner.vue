@@ -549,23 +549,20 @@ const attempt = ref(null);
 const questions = ref([]);
 const activeQuestionIndex = ref(0);
 
-// Alguns exames têm questões em falta (rejeitadas na
-// extracção). Nesses casos as bolinhas usam numeração
-// seguida, para não saltar números.
-const numberingContiguous = computed(() =>
-    questions.value.every(
-        (question, index) =>
-            Number(question.question_number) === index + 1
-    )
-);
-
+// Mostra sempre o número impresso no enunciado. Alguns exames
+// saltam números (a Química 2019 não tem 8, 21, 53 nem 59),
+// por isso o aluno tem de ver o mesmo número que está no PDF
+// e na folha de respostas. Só se a numeração faltar é que se
+// recorre à posição na lista.
 const displayQuestionNumber = (index) => {
     const question = questions.value[index];
 
     if (!question) return index + 1;
 
-    return numberingContiguous.value
-        ? Number(question.question_number)
+    const number = Number(question.question_number);
+
+    return Number.isInteger(number) && number > 0
+        ? number
         : index + 1;
 };
 const pdfViewportRef = ref(null);

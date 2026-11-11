@@ -263,7 +263,17 @@ const buildAnswerDraft = (question) => {
 const loadAnswerQuestions = async () => {
     try {
         const response = await api.get(`/extraction/exams/${examId}/questions`);
-        answerQuestions.value = response.data.questions || [];
+
+        // Ordena pelo número impresso para a lista de validação
+        // seguir a ordem do enunciado, mesmo com saltos.
+        answerQuestions.value = (response.data.questions || [])
+            .slice()
+            .sort(
+                (a, b) =>
+                    Number(a.question_number || 0) -
+                    Number(b.question_number || 0)
+            );
+
         answerDrafts.value = Object.fromEntries(
             answerQuestions.value.map((question) => [
                 question.id,
@@ -792,25 +802,25 @@ const saveOrder = async (showMessage = true) => {
     saving.value = true;
 
     try {
-        for (
-            let index = 0;
-            index < examQuestions.value.length;
-            index++
-        ) {
-            const item =
-                examQuestions.value[index];
+        // A ordem é gravada SEM renumerar: o enunciado impresso
+        // salta números (a Química 2019 não tem 8, 21, 53 nem 59)
+        // e o aluno tem de ver o mesmo número que está no PDF.
+        // Renumerar 1..N apagava esses saltos e desalinhava o
+        // gabarito da folha de respostas.
+        for (const item of examQuestions.value) {
+            const questionNumber = Number(item.question_number);
 
-            const questionNumber = index + 1;
+            const payload = {
+                marks: Number(item.marks)
+            };
 
-            item.question_number =
-                questionNumber;
+            if (Number.isInteger(questionNumber) && questionNumber > 0) {
+                payload.question_number = questionNumber;
+            }
 
             await api.put(
                 `/exam-questions/${item.id}`,
-                {
-                    question_number: questionNumber,
-                    marks: Number(item.marks)
-                }
+                payload
             );
         }
 
@@ -1161,7 +1171,7 @@ onMounted(() => {
                         class="answer-field-label"
                         :for="`answer-statement-${question.id}`"
                     >
-                        Questão {{ question.question_number || '?' }} — enunciado editável
+                        Questão {{ answerDrafts[question.id].question_number || '?' }} — enunciado editável
                     </label>
                     <textarea
                         :id="`answer-statement-${question.id}`"

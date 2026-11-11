@@ -106,7 +106,6 @@ class ExamController {
 
 
     async delete(req, res) {
-
         try {
             const result =
                 await ExamService.delete(

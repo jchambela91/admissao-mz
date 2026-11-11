@@ -339,20 +339,14 @@ class ExamService {
     // =====================================================
 
     async delete(id) {
-
         const exam =
             await this.findById(id);
-
         await exam.destroy();
-
-
         return {
-
             message:
                 "Exame eliminado com sucesso"
-
         };
-    }
+      }
 
     async deactivate(id) {
         const exam = await this.findById(id);

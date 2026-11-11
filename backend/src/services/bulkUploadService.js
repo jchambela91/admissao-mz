@@ -1123,8 +1123,11 @@ const getAutoPublishReadiness = async (exam) => {
     }
 
     // A numeração pode começar em qualquer número (as
-    // brochuras da UEM, por exemplo, vão da 41 à 80), mas
-    // tem de ser contínua e crescente.
+    // brochuras da UEM, por exemplo, vão da 41 à 80) e pode
+    // ter saltos: há provas impressas que reservam números
+    // para "PASSE PARA A PERGUNTA SEGUINTE" (Química 2019,
+    // por exemplo, não tem 8, 21, 53 nem 59). Basta que
+    // seja crescente e sem repetições.
     for (let index = 0; index < expected; index++) {
         const question = questions[index];
         const number = Number(question.question_number);
@@ -1133,11 +1136,11 @@ const getAutoPublishReadiness = async (exam) => {
         if (
             !Number.isInteger(number) ||
             number < 1 ||
-            (previous !== null && number !== previous + 1)
+            (previous !== null && number <= previous)
         ) {
             return {
                 ready: false,
-                reason: `numeração fora de ordem na questão ${number || index + 1}`
+                reason: `numeração fora de ordem ou repetida na questão ${number || index + 1}`
             };
         }
         if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
@@ -1196,12 +1199,16 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
         const number = Number(question.question_number);
         const previous = index > 0 ? Number(questions[index - 1].question_number) : null;
 
+        // A numeração tem de ser crescente e sem repetições,
+        // mas pode ter saltos: as provas impressas reservam
+        // números para "PASSE PARA A PERGUNTA SEGUINTE" (a
+        // Química 2019, por exemplo, salta 8, 21, 53 e 59).
         if (
             !Number.isInteger(number) ||
             number < 1 ||
-            (previous !== null && number !== previous + 1)
+            (previous !== null && number <= previous)
         ) {
-            throw new Error(`A questão ${number || index + 1} está fora de ordem ou em falta.`);
+            throw new Error(`A questão ${number || index + 1} está fora de ordem ou repetida.`);
         }
         if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
             throw new Error(`A questão ${number} não tem enunciado ou alternativas suficientes.`);
