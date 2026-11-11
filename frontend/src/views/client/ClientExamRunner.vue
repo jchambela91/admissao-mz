@@ -800,6 +800,25 @@ const loadExamDocument =
             pdfCanvasRefs.clear();
             pdfAlternativeGroupsByPage = null;
             const bytes = new Uint8Array(await response.data.arrayBuffer());
+
+            /*
+             * Um erro do servidor também chega como blob (JSON
+             * de erro, página de proxy, ficheiro truncado). Sem
+             * esta verificação o pdf.js falha com "Invalid PDF
+             * structure" e não se percebe que o problema está
+             * na resposta. Assinatura de um PDF: "%PDF-".
+             */
+            const signature = String.fromCharCode(...bytes.slice(0, 5));
+
+            if (signature !== "%PDF-") {
+                pdfPageCount.value = 0;
+                documentError.value =
+                    `O servidor não devolveu um PDF válido ` +
+                    `(${bytes.length} bytes recebidos). ` +
+                    "Recarregue a página; se persistir, contacte o suporte.";
+                return;
+            }
+
             pdfLoadingTask = pdfjsLib.getDocument({ data: bytes });
             pdfDocumentInstance = await pdfLoadingTask.promise;
             pdfPageCount.value = pdfDocumentInstance.numPages;
