@@ -387,6 +387,31 @@ const saveExam = async () => {
 // ELIMINAR
 // =====================================================
 
+const eliminarExame = async(exam) =>{
+    const confirmed = window.confirm(`Deseja realmente apagar esse exame?`)
+
+    if(!confirmed) return
+    error.value = "";
+    success.value = "";
+    try{
+        const response = await api.delete(`/exams/${exam.id}`);
+         success.value =
+            response.data?.message ||
+            "Exame inactivado com sucesso.";
+
+        await loadExams();
+
+        setTimeout(() => {
+            success.value = "";
+        }, 3500);
+
+    }catch(err){
+       console.error("Erro ao eliminar o exame:", err);
+        error.value = err.response?.data?.message ||
+            "Não foi possível inactivar o exame.";
+        }
+}
+
 const deactivateExam = async (exam) => {
     const confirmed = window.confirm(
         `Deseja inactivar o exame "${exam.title}"? Ele deixará de aparecer para os estudantes, mas continuará guardado no sistema.`
@@ -399,7 +424,6 @@ const deactivateExam = async (exam) => {
 
     try {
         const response = await api.patch(`/exams/${exam.id}/deactivate`);
-
         success.value =
             response.data?.message ||
             "Exame inactivado com sucesso.";
@@ -853,7 +877,7 @@ onMounted(() => {
     type="button"
     class="btn btn-outline-danger btn-sm"
     title="Eliminar exame"
-    @click="deleteExam(exam)"
+    @click="eliminarExame(exam)"
 >
     <i class="bi bi-trash"></i>
 </button>
