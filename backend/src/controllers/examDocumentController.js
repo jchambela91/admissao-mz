@@ -91,14 +91,32 @@ class ExamDocumentController {
             const { document, absolutePath } = found;
 
 
-            res.set("Content-Type", document.file_type || "application/pdf");
+            /*
+             * Não fixar o Content-Length a partir de
+             * document.file_size: esse valor é um retrato do
+             * momento do upload e fica errado se o PDF for
+             * substituído/re-enviado. Com um tamanho antigo a
+             * resposta sai cortada — o visualizador nativo do
+             * browser ainda abre (pede por Range), mas o pdf.js
+             * do runner recebe o corpo incompleto e não desenha
+             * nenhuma página. O sendFile calcula o tamanho real
+             * a partir do ficheiro em disco.
+             */
+            res.type(document.file_type || "application/pdf");
 
-            if (document.file_size) {
-                res.set("Content-Length", String(document.file_size));
-            }
 
+            return res.sendFile(absolutePath, (error) => {
+                if (!error) return;
 
-            return res.sendFile(absolutePath);
+                if (res.headersSent) {
+                    return res.end();
+                }
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Documento do exame não disponível"
+                });
+            });
 
         } catch (error) {
 
