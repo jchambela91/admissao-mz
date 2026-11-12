@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, nextTick, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import api from "../services/api.js";
 
@@ -29,6 +29,7 @@ const importExamFile = ref(null);
 const importAnswerFile = ref(null);
 const importing = ref(false);
 const importReport = ref(null);
+const answerReviewSection = ref(null);
 
 const error = ref("");
 const success = ref("");
@@ -552,6 +553,15 @@ const importWithAnswers = async () => {
         resetImportInputs();
 
         await loadAll();
+
+        // Abre o painel de revisão: a publicação só
+        // acontece no fim, depois da correcção.
+        await nextTick();
+
+        answerReviewSection.value?.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
     } catch (err) {
         error.value =
             err.response?.data?.message ||
@@ -1069,10 +1079,11 @@ onMounted(() => {
                     <h3>Enunciado + gabarito</h3>
                     <p>
                         Envie o PDF do exame de um lado e o PDF do gabarito do outro.
-                        O sistema extrai as questões, aplica as respostas, grava e publica.
+                        O sistema extrai as questões e aplica as respostas; a revisão abre
+                        logo abaixo e a publicação fica para o fim.
                     </p>
                 </div>
-                <span class="import-badge">1 passo</span>
+                <span class="import-badge">revisão</span>
             </div>
 
             <div class="import-grid">
@@ -1111,14 +1122,14 @@ onMounted(() => {
                 <small v-if="importReport" class="import-report">
                     {{ importReport.extraidas }} extraídas ·
                     {{ importReport.respostas }} respostas aplicadas ·
-                    {{ importReport.aprovadas }} aprovadas
+                    {{ importReport.aprovadas }} já aprovadas
                     <template v-if="importReport.sem_gabarito">
                         · {{ importReport.sem_gabarito }} sem gabarito
                     </template>
-                    · {{ importReport.publicado ? 'publicado' : 'em revisão' }}
+                    · {{ importReport.publicado ? 'exame publicado' : 'revisão aberta' }}
                 </small>
                 <small v-else>
-                    Pode enviar só o gabarito para corrigir um exame que já tem questões.
+                    Pode enviar só o gabarito para corrigir um exame que já tem questões. Depois reveja e publique abaixo.
                 </small>
 
                 <button
@@ -1132,7 +1143,7 @@ onMounted(() => {
                         class="spinner-border spinner-border-sm me-2"
                     ></span>
                     <i v-else class="bi bi-cloud-arrow-up me-2"></i>
-                    {{ importing ? 'A processar...' : 'Carregar, corrigir e publicar' }}
+                    {{ importing ? 'A processar...' : 'Carregar, corrigir e revisar' }}
                 </button>
             </div>
 
@@ -1147,7 +1158,8 @@ onMounted(() => {
 
         <!-- GABARITO PARA VALIDAR EXAME EM REVISÃO -->
         <section
-            v-if="answerQuestions.length && exam?.status !== 'published'"
+            v-if="answerQuestions.length"
+            ref="answerReviewSection"
             class="answer-review-card"
         >
             <div class="answer-review-heading">

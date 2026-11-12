@@ -6,23 +6,25 @@
 //   - gabarito   -> lê as respostas e marca a alternativa
 //                   correcta em cada questão
 //
-// Depois aplica o gabarito, aprova as questões que
-// ficaram com resposta, grava os totais e publica.
+// Depois aplica o gabarito e deixa o exame EM REVISÃO:
+// não aprova nem publica. A aprovação e a publicação
+// acontecem no fim da página, no botão
+// \"Validar respostas e publicar exame\", só depois de o
+// admin confirmar as questões.
 //
 // Nunca inventa respostas: questões sem gabarito ficam
-// pendentes e são reportadas (o exame fica em revisão).
+// pendentes e são reportadas para correcção manual.
 // =====================================================
 
 import {
     Exam,
     ExamExtractionJob,
-    ExamQuestion
+    ExtractedQuestion,
+    ExtractedQuestionOption
 } from "../models/index.js";
 
 import ExamDocumentService from "./examDocumentService.js";
 import ExamExtractionService from "./examExtractionService.js";
-import ExamService from "./examService.js";
-import { autoApproveExam } from "./bulkUploadService.js";
 
 const WAIT_TIMEOUT_MS = 180000;
 const WAIT_INTERVAL_MS = 1200;
@@ -91,7 +93,7 @@ class ExamImportService {
             aprovadas: 0,
             sem_gabarito: 0,
             total_questoes: 0,
-            publicado: false,
+            publicado: exam.status === "published",
             status: exam.status,
             avisos: []
         };
@@ -158,56 +160,58 @@ class ExamImportService {
 
 
         // ==============================================
-        // 4) APROVAR O QUE TEM RESPOSTA
+        // 4) REVISÃO — SEM APROVAR NEM PUBLICAR
+        //
+        // O exame fica com as questões extraídas para o
+        // admin rever na página. Só depois de confirmar
+        // é que "Validar respostas e publicar exame"
+        // aprova as questões e publica o exame.
         // ==============================================
 
-        const approved = await autoApproveExam(exam);
+        const questions = await ExtractedQuestion.findAll({
+            where: { exam_id: examId },
+            include: [{
+                model: ExtractedQuestionOption,
+                as: "options"
+            }]
+        });
 
-        report.aprovadas = approved.approved;
-        report.sem_gabarito = approved.noAnswer;
+        report.total_questoes = questions.length;
 
+        report.aprovadas = questions.filter(
+            (question) => question.status === "approved"
+        ).length;
 
-        // ==============================================
-        // 5) PUBLICAR (recalcula totais a partir das
-        // questões reais; recusa exame sem gabarito)
-        // ==============================================
+        report.sem_gabarito = questions.filter(
+            (question) =>
+                (question.options || []).filter(
+                    (option) => option.is_correct === true
+                ).length !== 1
+        ).length;
 
-        try {
+        // Um exame já publicado mantém-se publicado (só as
+        // questões é que esperam correcção/promoção). Os
+        // restantes ficam em revisão, nunca em "processing".
+        if (exam.status !== "published") {
 
-            const published = await ExamService.publish(examId);
-
-            report.publicado = true;
-            report.status = published.status;
-
-        } catch (error) {
-
-            const current = await Exam.findByPk(examId);
-
-            report.status = current?.status || exam.status;
-
-            // Não deixar o exame preso em "processing":
-            // fica em revisão para o admin ver o que falta.
-            if (
-                current &&
-                report.status === "processing"
-            ) {
-
-                await current.update({
-                    status: "review"
-                });
-
-                report.status = "review";
-
-            }
-
-            report.avisos.push(error.message);
+            await exam.update({ status: "review" });
 
         }
 
+        report.status = exam.status === "published"
+            ? "published"
+            : "review";
+        report.publicado = report.status === "published";
 
-        report.total_questoes = await ExamQuestion.count({
-            where: { exam_id: examId }
-        });
+        report.avisos.push(
+            "Questões extraídas e gabarito aplicado. Reveja as questões na página e publique no fim, depois da correcção."
+        );
+
+        if (report.sem_gabarito > 0) {
+            report.avisos.push(
+                `${report.sem_gabarito} questão(ões) continuam sem gabarito e precisam de resposta antes de publicar.`
+            );
+        }
 
 
         return report;

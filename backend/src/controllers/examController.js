@@ -196,8 +196,8 @@ class ExamController {
             return res.json({
                 success: true,
                 message: report.publicado
-                    ? "Exame corrigido, gravado e publicado."
-                    : "Exame processado. Ficou em revisão porque faltam respostas do gabarito.",
+                    ? "Questões extraídas e gravadas. O exame já estava publicado; reveja e confirme a publicação no fim da página."
+                    : "Questões extraídas e gabarito aplicado. Reveja as questões e publique no fim da página.",
                 report
             });
 

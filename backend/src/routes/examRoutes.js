@@ -69,7 +69,8 @@ router.get("/:examId/documents",authMiddleware,roleMiddleware(1),ExamDocumentCon
 
 // ======================================================
 // ENUNCIADO + GABARITO NUM SÓ PASSO
-// Extrai as questões, aplica as respostas, aprova e publica.
+// Extrai as questões, aplica as respostas e deixa o exame
+// em revisão; a publicação é confirmada no fim da página.
 // ======================================================
 
 router.post(
