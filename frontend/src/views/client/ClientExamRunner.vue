@@ -207,6 +207,16 @@
                                     ></button>
                                 </section>
                             </div>
+                            <div v-else-if="pdfFallbackUrl" class="pdf-fallback">
+                                <iframe
+                                    :src="pdfFallbackUrl"
+                                    class="pdf-fallback-frame"
+                                    title="Enunciado do exame"
+                                ></iframe>
+                                <small class="pdf-fallback-hint">
+                                    Documento original do exame. As respostas podem ser marcadas na lista de questões ao lado.
+                                </small>
+                            </div>
                             <div v-else class="document-placeholder document-unavailable">
                                 <i class="bi bi-file-earmark-x"></i>
                                 <strong>PDF indisponível</strong>
@@ -576,6 +586,7 @@ const loading = ref(true);
 const error = ref("");
 const documentLoading = ref(false);
 const documentError =  ref("");
+const pdfFallbackUrl = ref("");
 const saving = ref(false);
 const saveError = ref("");
 const submitting = ref(false);
@@ -786,11 +797,21 @@ const loadExamDocument =
         pdfPageCount.value = 0;
         pdfDocumentInstance = null;
 
+        if (pdfFallbackUrl.value) {
+            URL.revokeObjectURL(pdfFallbackUrl.value);
+            pdfFallbackUrl.value = "";
+        }
+
+        let receivedBlob = null;
+        let receivedPdf = false;
+
         try {
             const response = await api.get(
                 `/exams/${examId}/document`,
                 { responseType: "blob" }
             );
+
+            receivedBlob = response.data;
 
             if (pdfLoadingTask) {
                 await pdfLoadingTask.destroy();
@@ -818,6 +839,8 @@ const loadExamDocument =
                     "Recarregue a página; se persistir, contacte o suporte.";
                 return;
             }
+
+            receivedPdf = true;
 
             pdfLoadingTask = pdfjsLib.getDocument({ data: bytes });
             pdfDocumentInstance = await pdfLoadingTask.promise;
@@ -869,10 +892,24 @@ const loadExamDocument =
 
             const suffix = status ? ` (HTTP ${status})` : "";
 
-            if (!status && !serverMessage) {
+            if (receivedPdf && receivedBlob) {
+                /*
+                 * O PDF chegou inteiro mas o leitor interno não o
+                 * conseguiu interpretar (worker indisponível, PDF
+                 * protegido, erro de leitura). Mostra-se o documento
+                 * original no visualizador do browser para o aluno
+                 * não ficar sem a prova; as respostas continuam a
+                 * poder ser marcadas na lista de questões.
+                 */
+                pdfFallbackUrl.value = URL.createObjectURL(receivedBlob);
+                documentError.value =
+                    "O leitor interno não conseguiu desenhar este PDF " +
+                    `(${err.name || err.message || "erro de leitura"}). ` +
+                    "A mostrar o documento original.";
+            } else if (!status && !serverMessage) {
                 documentError.value =
                     `Não foi possível contactar o servidor para obter o PDF ` +
-                    `(${err.code || "sem resposta HTTP"}). ` +
+                    `(${err.code || err.name || "sem resposta HTTP"}). ` +
                     "Verifique a ligação e tente novamente.";
             } else {
                 documentError.value = serverMessage
@@ -1792,6 +1829,28 @@ onBeforeUnmount(() => {
 
 .document-unavailable strong {
     color: #264860;
+}
+
+.pdf-fallback {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    background: #e8eef2;
+}
+
+.pdf-fallback-frame {
+    width: 100%;
+    height: 70vh;
+    min-height: 420px;
+    border: 0;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.pdf-fallback-hint {
+    color: #61778c;
+    font-size: 0.78rem;
 }
 
 .answer-sheet-card {
