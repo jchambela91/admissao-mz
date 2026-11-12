@@ -148,7 +148,11 @@ const resolveDocumentPath = (filePath, alternativeNames = []) => {
 
     for (const candidate of candidates) {
         if (isReadableFile(candidate)) {
-            return candidate;
+            // res.sendFile exige caminho absoluto. Um file_path
+            // relativo ("src/uploads/...") existe a partir do cwd
+            // mas era devolvido relativo e o sendFile falhava com
+            // "path must be absolute or specify root".
+            return path.resolve(candidate);
         }
     }
 
@@ -160,7 +164,7 @@ const resolveDocumentPath = (filePath, alternativeNames = []) => {
         const found = findUploadedFile(name);
 
         if (found) {
-            return found;
+            return path.resolve(found);
         }
     }
 
