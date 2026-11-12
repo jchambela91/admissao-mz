@@ -376,7 +376,19 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
  * enunciado ("12. Uma carga eléctrica..." / "12 Uma carga...").
  */
 export const detectQuestionAnchors = (items, viewport, Util, questionNumbers) => {
-    const validNumbers = new Set([...questionNumbers].map(Number));
+    const numbers = [...questionNumbers]
+        .map(Number)
+        .filter(Number.isFinite);
+
+    // A numeração impressa pode saltar números que não existem nas
+    // questões (a prova vai de 41 a 80 mas não tem a 43, por
+    // exemplo). Por isso vale o intervalo do exame e não só a lista
+    // exacta: um número dentro do intervalo é uma âncora válida e é
+    // resolvido depois para a questão certa. Fora do intervalo é
+    // ruído ("1. Preencha..." das instruções, anos, páginas).
+    const minNumber = numbers.length ? Math.min(...numbers) : 1;
+    const maxNumber = numbers.length ? Math.max(...numbers) : 999;
+
     const candidates = [];
 
     for (const item of items) {
@@ -385,7 +397,10 @@ export const detectQuestionAnchors = (items, viewport, Util, questionNumbers) =>
         if (!match) continue;
 
         const questionNumber = Number(match[1]);
-        if (!validNumbers.has(questionNumber)) continue;
+
+        if (questionNumber < minNumber || questionNumber > maxNumber) {
+            continue;
+        }
 
         const point = pdfItemPoint(item, viewport, Util);
 
@@ -537,6 +552,40 @@ export const buildDocumentTargets = ({ pages, questions }) => {
         ordered.map(question => [Number(question.question_number), question])
     );
 
+    // Número impresso na prova -> questão da base. Quando a numeração
+    // salta (41, 42, 44...) ou o OCR lê um número que não existe, o
+    // grupo não pode ficar sem bolinhas nem roubar a questão seguinte:
+    // usa-se a questão livre mais próxima do número lido.
+    const ANCHOR_TOLERANCE = 5;
+
+    const resolveQuestion = anchorNumber => {
+        const exact = byNumber.get(anchorNumber);
+
+        if (exact && !used.has(exact.id)) {
+            return exact;
+        }
+
+        let best = null;
+
+        for (const question of ordered) {
+            if (used.has(question.id)) continue;
+
+            const distance = Math.abs(
+                Number(question.question_number) - anchorNumber
+            );
+
+            if (!best || distance < best.distance) {
+                best = { question, distance };
+            }
+        }
+
+        if (!best || best.distance > ANCHOR_TOLERANCE) {
+            return null;
+        }
+
+        return best.question;
+    };
+
     const used = new Set();
     const results = pages.map(page => ({
         pageNumber: page.pageNumber,
@@ -556,7 +605,7 @@ export const buildDocumentTargets = ({ pages, questions }) => {
             .forEach(group => {
                 const anchor = anchorAbove(group, page.anchors);
                 const question = anchor
-                    ? byNumber.get(anchor.questionNumber)
+                    ? resolveQuestion(anchor.questionNumber)
                     : null;
 
                 if (!question || used.has(question.id)) {
@@ -586,12 +635,15 @@ export const buildDocumentTargets = ({ pages, questions }) => {
     // questões da base foram extraídas deste mesmo PDF e na mesma
     // ordem, as alternativas que sobraram pertencem às questões que
     // ainda estão livres, por ordem.
-    let pointer = 0;
-
+    //
+    // A procura começa sempre na primeira questão livre (e não num
+    // cursor que só avança): com a numeração a saltar, o cursor
+    // deixava para trás questões por preencher e as bolinhas
+    // saltavam-nas.
     for (const { pageIndex, group } of pending) {
         let found = -1;
 
-        for (let index = pointer; index < ordered.length; index += 1) {
+        for (let index = 0; index < ordered.length; index += 1) {
             const question = ordered[index];
 
             if (used.has(question.id)) continue;
@@ -611,7 +663,6 @@ export const buildDocumentTargets = ({ pages, questions }) => {
 
         const question = ordered[found];
         used.add(question.id);
-        pointer = found + 1;
 
         buildTargets({
             group,
