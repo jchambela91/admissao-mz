@@ -871,7 +871,8 @@ const loadExamDocument =
 
             if (!status && !serverMessage) {
                 documentError.value =
-                    "Não foi possível contactar o servidor para obter o PDF. " +
+                    `Não foi possível contactar o servidor para obter o PDF ` +
+                    `(${err.code || "sem resposta HTTP"}). ` +
                     "Verifique a ligação e tente novamente.";
             } else {
                 documentError.value = serverMessage

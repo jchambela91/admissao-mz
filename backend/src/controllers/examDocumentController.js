@@ -1,3 +1,4 @@
+import fs from "fs";
 import ExamDocumentService   from "../services/examDocumentService.js";
 import panelAccessService    from "../services/panelAccessService.js";
 
@@ -102,11 +103,42 @@ class ExamDocumentController {
              * nenhuma página. O sendFile calcula o tamanho real
              * a partir do ficheiro em disco.
              */
+            let size = null;
+
+            try {
+                size = fs.statSync(absolutePath).size;
+            } catch (error) {
+                size = null;
+            }
+
+            const startedAt = Date.now();
+
+            console.log(
+                `[enunciado] Exame ${examId}: a servir "${absolutePath}" ` +
+                `(${size ?? "?"} bytes, doc ${document.id})`
+            );
+
             res.type(document.file_type || "application/pdf");
+
+            // O enunciado é material do painel: não deve ficar
+            // em caches públicas/proxies.
+            res.set("Cache-Control", "private, no-store");
 
 
             return res.sendFile(absolutePath, (error) => {
-                if (!error) return;
+                if (!error) {
+                    console.log(
+                        `[enunciado] Exame ${examId}: enviado em ` +
+                        `${Date.now() - startedAt} ms`
+                    );
+
+                    return;
+                }
+
+                console.error(
+                    `[enunciado] Exame ${examId}: falha ao servir ` +
+                    `"${absolutePath}": ${error.message}`
+                );
 
                 if (res.headersSent) {
                     return res.end();
