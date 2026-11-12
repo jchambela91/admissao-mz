@@ -209,13 +209,23 @@
                             </div>
                             <div v-else-if="pdfFallbackUrl" class="pdf-fallback">
                                 <iframe
-                                    :src="pdfFallbackUrl"
+                                    :src="`${pdfFallbackUrl}#navpanes=0&toolbar=0&view=FitH`"
                                     class="pdf-fallback-frame"
                                     title="Enunciado do exame"
                                 ></iframe>
                                 <small class="pdf-fallback-hint">
                                     Documento original do exame. As respostas podem ser marcadas na lista de questões ao lado.
+                                    <template v-if="documentError">
+                                        · {{ documentError }}
+                                    </template>
                                 </small>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary align-self-start"
+                                    @click="loadExamDocument"
+                                >
+                                    Tentar leitor interno
+                                </button>
                             </div>
                             <div v-else class="document-placeholder document-unavailable">
                                 <i class="bi bi-file-earmark-x"></i>
@@ -537,11 +547,59 @@ import {
 
 import api from "../../services/api.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline";
 import {detectAlternativeGroups,detectQuestionAnchors,buildDocumentTargets
 } from "../../utils/pdfAlternatives.js";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+/*
+ * Worker embutido no bundle (inline). Antes vinha de um asset
+ * separado ("?url"): se esse ficheiro faltasse no servidor —
+ * deploy antigo, cache do index.html a apontar para um hash
+ * que já não existe, ou proxy a devolver HTML no lugar do
+ * .mjs — o pdf.js falhava e não desenhava as páginas nem as
+ * bolinhas de resposta.
+ */
+/*
+ * O pdf.js recente usa Promise.withResolvers; em browsers mais
+ * antigos (Chrome < 119, Firefox < 121, Safari < 17.4) a função
+ * não existe e o getDocument falha com "Promise.withResolvers is
+ * not a function" — sem mensagem HTTP, exatamente como o aluno
+ * via. O polyfill abaixo cobre esses browsers.
+ */
+if (typeof Promise.withResolvers !== "function") {
+
+    Promise.withResolvers = function () {
+        let resolve;
+        let reject;
+
+        const promise = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+
+        return { promise, resolve, reject };
+    };
+}
+
+let pdfWorkerPort = null;
+
+const ensurePdfWorker = () => {
+    if (pdfWorkerPort) {
+        return pdfWorkerPort;
+    }
+
+    try {
+        pdfWorkerPort = new PdfWorker();
+        pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorkerPort;
+    } catch (error) {
+        console.error("Não foi possível iniciar o worker do pdf.js:", error);
+        pdfWorkerPort = null;
+    }
+
+    return pdfWorkerPort;
+};
+
+ensurePdfWorker();
 
 
 const route =
@@ -842,6 +900,8 @@ const loadExamDocument =
 
             receivedPdf = true;
 
+            ensurePdfWorker();
+
             pdfLoadingTask = pdfjsLib.getDocument({ data: bytes });
             pdfDocumentInstance = await pdfLoadingTask.promise;
             pdfPageCount.value = pdfDocumentInstance.numPages;
@@ -901,6 +961,19 @@ const loadExamDocument =
                  * não ficar sem a prova; as respostas continuam a
                  * poder ser marcadas na lista de questões.
                  */
+                // Um worker que falhou fica inutilizável: descarta-se
+                // para a próxima tentativa criar um novo.
+                if (pdfWorkerPort) {
+                    try {
+                        pdfWorkerPort.terminate();
+                    } catch (workerError) {
+                        /* ignore */
+                    }
+
+                    pdfWorkerPort = null;
+                    pdfjsLib.GlobalWorkerOptions.workerPort = null;
+                }
+
                 pdfFallbackUrl.value = URL.createObjectURL(receivedBlob);
                 documentError.value =
                     "O leitor interno não conseguiu desenhar este PDF " +
