@@ -1,4 +1,5 @@
 import ExamExtractionService  from "../services/examExtractionService.js";
+import ExtractedQuestionService from "../services/extractedQuestionService.js";
 
 
 class ExamExtractionController {
@@ -67,6 +68,49 @@ class ExamExtractionController {
                     success: false,
                     message:
                         error.message
+                });
+
+        }
+
+    }
+
+
+    // ==============================================
+    // QUESTÃO EM FALTA (extracção incompleta)
+    // Cria a questão à mão com as alternativas A–E e a
+    // resposta certa, para o exame poder ser publicado
+    // completo.
+    // ==============================================
+
+    async createQuestion(
+        req,
+        res
+    ) {
+
+        try {
+
+            const question =
+                await ExtractedQuestionService.createForExam(
+                    req.params.examId,
+                    req.body || {}
+                );
+
+
+            return res
+                .status(201)
+                .json({
+                    success: true,
+                    message: "Questão adicionada ao exame.",
+                    question
+                });
+
+        } catch (error) {
+
+            return res
+                .status(400)
+                .json({
+                    success: false,
+                    message: error.message
                 });
 
         }

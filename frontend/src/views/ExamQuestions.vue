@@ -25,6 +25,17 @@ const loadingQuestions = ref(false);
 const saving = ref(false);
 const validatingPublication = ref(false);
 
+// Questão em falta (a extracção do PDF não a apanhou)
+const manualQuestionOpen = ref(false);
+const manualQuestionSaving = ref(false);
+const manualQuestionError = ref("");
+const manualQuestion = ref({
+    question_number: "",
+    statement: "",
+    options: { A: "", B: "", C: "", D: "", E: "" },
+    answer: ""
+});
+
 const importExamFile = ref(null);
 const importAnswerFile = ref(null);
 const importing = ref(false);
@@ -493,6 +504,103 @@ const validateAnswersAndPublish = async () => {
             "Não foi possível validar e publicar o exame.";
     } finally {
         validatingPublication.value = false;
+    }
+};
+
+// =====================================================
+// QUESTÃO EM FALTA
+// =====================================================
+
+const manualLetters = ["A", "B", "C", "D", "E"];
+
+// Sugere o primeiro número que falta na sequência do exame
+// (41, 42, 44 -> 43) e, se não houver buracos, o seguinte.
+const suggestQuestionNumber = () => {
+    const numbers = answerQuestions.value
+        .map((question) => Number(question.question_number))
+        .filter((number) => Number.isInteger(number) && number > 0)
+        .sort((a, b) => a - b);
+
+    if (!numbers.length) return 1;
+
+    for (let index = 1; index < numbers.length; index += 1) {
+        if (numbers[index] - numbers[index - 1] > 1) {
+            return numbers[index - 1] + 1;
+        }
+    }
+
+    return numbers[numbers.length - 1] + 1;
+};
+
+const openManualQuestion = () => {
+    manualQuestion.value = {
+        question_number: suggestQuestionNumber(),
+        statement: "",
+        options: { A: "", B: "", C: "", D: "", E: "" },
+        answer: ""
+    };
+    manualQuestionError.value = "";
+    manualQuestionOpen.value = true;
+};
+
+const closeManualQuestion = () => {
+    manualQuestionOpen.value = false;
+    manualQuestionError.value = "";
+};
+
+const saveManualQuestion = async () => {
+    manualQuestionError.value = "";
+
+    const draft = manualQuestion.value;
+    const statement = String(draft.statement || "").trim();
+
+    const options = manualLetters
+        .map((letter) => ({
+            letter,
+            text: String(draft.options?.[letter] || "").trim()
+        }))
+        .filter((option) => option.text);
+
+    if (!statement) {
+        manualQuestionError.value = "Escreva o enunciado da questão.";
+        return;
+    }
+
+    if (options.length < 2) {
+        manualQuestionError.value =
+            "Preencha pelo menos duas alternativas.";
+        return;
+    }
+
+    if (!options.some((option) => option.letter === draft.answer)) {
+        manualQuestionError.value =
+            "Escolha a alternativa correta entre as que preencheu.";
+        return;
+    }
+
+    manualQuestionSaving.value = true;
+
+    try {
+        await api.post(`/extraction/exams/${examId}/questions`, {
+            question_number: Number(draft.question_number),
+            statement,
+            answer: draft.answer,
+            options
+        });
+
+        closeManualQuestion();
+
+        await loadAll();
+
+        success.value =
+            "Questão adicionada. Confirme as respostas e publique no fim.";
+    } catch (err) {
+        manualQuestionError.value =
+            err.response?.data?.message ||
+            err.message ||
+            "Não foi possível adicionar a questão.";
+    } finally {
+        manualQuestionSaving.value = false;
     }
 };
 
@@ -1168,9 +1276,19 @@ onMounted(() => {
                     <h3>Respostas do exame</h3>
                     <p>Corrija o enunciado, indique a alternativa correta e confirme o número que identifica a resposta.</p>
                 </div>
-                <span class="answer-progress">
-                    {{ completedAnswers }}/{{ answerQuestions.length }} respondidas
-                </span>
+                <div class="answer-heading-actions">
+                    <span class="answer-progress">
+                        {{ completedAnswers }}/{{ answerQuestions.length }} respondidas
+                    </span>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        @click="openManualQuestion"
+                    >
+                        <i class="bi bi-plus-lg me-1"></i>
+                        Adicionar questão em falta
+                    </button>
+                </div>
             </div>
 
             <div class="answer-question-list">
@@ -1290,6 +1408,133 @@ onMounted(() => {
             </div>
         </section>
 
+        <!-- ========================================= -->
+        <!-- QUESTÃO EM FALTA (MODAL)                  -->
+        <!-- ========================================= -->
+
+        <div
+            v-if="manualQuestionOpen"
+            class="manual-question-overlay"
+            @click.self="closeManualQuestion"
+        >
+            <div
+                class="manual-question-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="manual-question-title"
+            >
+                <header class="manual-question-header">
+                    <div>
+                        <span class="answer-review-eyebrow">Questão em falta</span>
+                        <h3 id="manual-question-title">Adicionar questão ao exame</h3>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        aria-label="Fechar"
+                        @click="closeManualQuestion"
+                    ></button>
+                </header>
+
+                <div class="manual-question-body">
+                    <div class="manual-question-top">
+                        <div class="answer-field">
+                            <label class="answer-field-label" for="manual-number">
+                                Nº da questão
+                            </label>
+                            <input
+                                id="manual-number"
+                                v-model.number="manualQuestion.question_number"
+                                type="number"
+                                min="1"
+                                step="1"
+                                class="form-control answer-number-input"
+                            />
+                        </div>
+
+                        <div class="answer-field">
+                            <label class="answer-field-label" for="manual-answer">
+                                Alternativa correta
+                            </label>
+                            <select
+                                id="manual-answer"
+                                v-model="manualQuestion.answer"
+                                class="form-select answer-select"
+                            >
+                                <option value="">Escolha</option>
+                                <option
+                                    v-for="letter in manualLetters"
+                                    :key="letter"
+                                    :value="letter"
+                                >
+                                    {{ letter }}
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <label class="answer-field-label" for="manual-statement">
+                        Enunciado
+                    </label>
+                    <textarea
+                        id="manual-statement"
+                        v-model="manualQuestion.statement"
+                        rows="4"
+                        class="form-control"
+                        placeholder="Escreva o enunciado completo da questão"
+                    ></textarea>
+
+                    <div class="manual-options">
+                        <div
+                            v-for="letter in manualLetters"
+                            :key="letter"
+                            class="manual-option"
+                        >
+                            <span class="manual-option-letter">{{ letter }}</span>
+                            <input
+                                v-model="manualQuestion.options[letter]"
+                                type="text"
+                                class="form-control"
+                                :placeholder="`Resposta da alternativa ${letter}`"
+                            />
+                        </div>
+                    </div>
+
+                    <p v-if="manualQuestionError" class="manual-question-error">
+                        {{ manualQuestionError }}
+                    </p>
+                </div>
+
+                <footer class="manual-question-footer">
+                    <small>
+                        A questão é guardada em revisão; publique depois de confirmar todas as respostas.
+                    </small>
+                    <div class="manual-question-actions">
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary"
+                            :disabled="manualQuestionSaving"
+                            @click="closeManualQuestion"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            :disabled="manualQuestionSaving"
+                            @click="saveManualQuestion"
+                        >
+                            <span
+                                v-if="manualQuestionSaving"
+                                class="spinner-border spinner-border-sm me-2"
+                            ></span>
+                            <i v-else class="bi bi-save me-2"></i>
+                            Guardar questão
+                        </button>
+                    </div>
+                </footer>
+            </div>
+        </div>
     </template>
 
 </div>
@@ -1447,6 +1692,118 @@ onMounted(() => {
     color: #3b7898;
     font-size: 0.76rem;
     font-weight: 700;
+}
+
+.answer-heading-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.manual-question-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1055;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+    overflow-y: auto;
+    background: rgba(16, 24, 40, 0.45);
+}
+
+.manual-question-modal {
+    width: 100%;
+    max-width: 640px;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 24px 60px rgba(16, 24, 40, 0.22);
+}
+
+.manual-question-header,
+.manual-question-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 22px;
+}
+
+.manual-question-header {
+    border-bottom: 1px solid #edf0f3;
+}
+
+.manual-question-header h3 {
+    margin: 3px 0 0;
+    color: #182230;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.manual-question-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 22px;
+}
+
+.manual-question-top {
+    display: flex;
+    gap: 18px;
+}
+
+.manual-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.manual-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.manual-option-letter {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #eef5ff;
+    color: #2d607e;
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.manual-question-error {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fdecec;
+    color: #b42318;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.manual-question-footer {
+    border-top: 1px solid #edf0f3;
+}
+
+.manual-question-footer small {
+    color: #697586;
+    font-size: 0.78rem;
+}
+
+.manual-question-actions {
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
 }
 
 /* =========================================

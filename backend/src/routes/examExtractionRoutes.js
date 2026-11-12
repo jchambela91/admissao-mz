@@ -31,6 +31,17 @@ router.get(
 );
 
 
+// Questão em falta (a extracção do PDF não a apanhou)
+
+router.post(
+    "/exams/:examId/questions",
+    ExamExtractionController
+        .createQuestion.bind(
+            ExamExtractionController
+        )
+);
+
+
 // Questão extraída
 
 router.get(

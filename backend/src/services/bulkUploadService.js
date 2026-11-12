@@ -1175,9 +1175,13 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
     // de conferência quando existe; caso contrário a extração
     // define o total.
     const declared = Number(exam.total_questions);
+
+    // Questões acrescentadas à mão (a extracção deixou uma de fora)
+    // passam a contar para o total: publica-se com todas as que
+    // existem, mas nunca com menos do que as declaradas.
     const expected =
         Number.isInteger(declared) && declared > 0
-            ? declared
+            ? Math.max(declared, questions.length)
             : questions.length;
 
     if (expected < 1 || questions.length !== expected) {
@@ -1187,7 +1191,7 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
         );
     }
 
-    if (!(declared > 0)) {
+    if (!(declared > 0) || questions.length > declared) {
         await exam.update({ total_questions: expected });
     }
 

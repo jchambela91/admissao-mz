@@ -7,6 +7,8 @@ import {
     QuestionOption,
     ExamQuestion,
     Exam,
+    ExamDocument,
+    ExamExtractionJob,
     Topic
 } from "../models/index.js";
 
@@ -50,6 +52,171 @@ class ExtractedQuestionService {
 
         return question;
 
+    }
+
+
+    // ==================================================
+    // CRIAR QUESTÃO EM FALTA
+    //
+    // A extracção do PDF falha uma questão de vez em quando
+    // (40 no exame, 39 extraídas). Esta criação manual põe a
+    // questão em falta no exame, com as alternativas A–E e a
+    // resposta certa, para o gabarito ficar completo e poder
+    // ser publicado no fim da página.
+    // ==================================================
+
+    async createForExam(examId, data = {}) {
+
+        const exam = await Exam.findByPk(examId);
+
+        if (!exam) {
+            throw new Error("Exame não encontrado");
+        }
+
+
+        const statement = String(data.statement || "").trim();
+
+        if (!statement) {
+            throw new Error("Indique o enunciado da questão");
+        }
+
+
+        const number = Number(data.question_number);
+
+        if (!Number.isInteger(number) || number < 1) {
+            throw new Error(
+                "O número da questão deve ser um inteiro positivo"
+            );
+        }
+
+
+        const duplicated = await ExtractedQuestion.findOne({
+            where: {
+                exam_id: exam.id,
+                question_number: number
+            }
+        });
+
+        if (duplicated) {
+            throw new Error(
+                `Já existe a questão nº ${number} neste exame`
+            );
+        }
+
+
+        const letters = [];
+        const options = [];
+
+        for (const option of Array.isArray(data.options) ? data.options : []) {
+
+            const letter = String(
+                option?.letter ?? option?.option_letter ?? ""
+            ).trim().toUpperCase();
+
+            const text = String(
+                option?.text ?? option?.option_text ?? ""
+            ).trim();
+
+            // Alternativas em branco não são criadas: a questão pode
+            // ter só A–C, por exemplo.
+            if (!letter || !text) continue;
+
+            if (!/^[A-E]$/.test(letter)) {
+                throw new Error(
+                    `A alternativa "${letter}" não é válida (use A–E)`
+                );
+            }
+
+            if (letters.includes(letter)) {
+                throw new Error(
+                    `A alternativa ${letter} está repetida`
+                );
+            }
+
+            letters.push(letter);
+            options.push({ letter, text });
+        }
+
+
+        if (options.length < 2) {
+            throw new Error("Indique pelo menos duas alternativas");
+        }
+
+
+        const answer = String(data.answer || "").trim().toUpperCase();
+
+        if (!letters.includes(answer)) {
+            throw new Error(
+                `A resposta certa tem de ser uma das alternativas preenchidas (${letters.join(", ")})`
+            );
+        }
+
+
+        // extracted_questions.extraction_job_id é obrigatório: usa-se
+        // o processo de extracção mais recente do exame. O documento
+        // mais recente pode ser o gabarito (não tem extracção), por
+        // isso procura-se em todos os documentos do exame.
+        const documents = await ExamDocument.findAll({
+            where: { exam_id: exam.id },
+            order: [["id", "DESC"]]
+        });
+
+        let job = null;
+
+        for (const document of documents) {
+
+            job = await ExamExtractionJob.findOne({
+                where: { exam_document_id: document.id },
+                order: [["id", "DESC"]]
+            });
+
+            if (job) break;
+        }
+
+        if (!job) {
+            throw new Error(
+                "Este exame não tem um processo de extracção; carregue o enunciado primeiro"
+            );
+        }
+
+
+        const transaction = await sequelize.transaction();
+
+        try {
+
+            const question = await ExtractedQuestion.create(
+                {
+                    extraction_job_id: job.id,
+                    exam_id: exam.id,
+                    question_number: number,
+                    statement,
+                    status: "pending"
+                },
+                { transaction }
+            );
+
+
+            await ExtractedQuestionOption.bulkCreate(
+                options.map((option) => ({
+                    extracted_question_id: question.id,
+                    option_letter: option.letter,
+                    option_text: option.text,
+                    is_correct: option.letter === answer
+                })),
+                { transaction }
+            );
+
+
+            await transaction.commit();
+
+            return await this.findById(question.id);
+
+        } catch (error) {
+
+            await transaction.rollback();
+
+            throw error;
+        }
     }
 
 
