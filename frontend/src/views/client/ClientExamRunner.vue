@@ -869,9 +869,15 @@ const loadExamDocument =
 
             const suffix = status ? ` (HTTP ${status})` : "";
 
-            documentError.value = serverMessage
-                ? `${serverMessage}${suffix}`
-                : `Não foi possível abrir o enunciado PDF deste exame.${suffix}`;
+            if (!status && !serverMessage) {
+                documentError.value =
+                    "Não foi possível contactar o servidor para obter o PDF. " +
+                    "Verifique a ligação e tente novamente.";
+            } else {
+                documentError.value = serverMessage
+                    ? `${serverMessage}${suffix}`
+                    : `Não foi possível abrir o enunciado PDF deste exame.${suffix}`;
+            }
         } finally {
             documentLoading.value = false;
         }

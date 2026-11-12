@@ -32,6 +32,47 @@ const UPLOAD_ROOTS = [
     path.join(BACKEND_ROOT, "uploads")
 ].filter((root) => fs.existsSync(root));
 
+
+// Caminhos gravados em Windows usam "\\"; em Linux essa
+// barra não é separador e o basename saía errado (o
+// fallback por nome nunca encontrava o ficheiro).
+const normalizePath = (value) =>
+    String(value || "").trim().replace(/\\/g, "/");
+
+const isReadableFile = (candidate) => {
+    if (!candidate) {
+        return false;
+    }
+
+    try {
+        return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+    } catch (error) {
+        return false;
+    }
+};
+
+
+// Parte do caminho depois de "uploads/":
+//   "src/uploads/exams/x.pdf"              -> "exams/x.pdf"
+//   "D:/.../src/uploads/bulk/x.pdf"        -> "bulk/x.pdf"
+const uploadRelativeKey = (value) => {
+    const normalized = normalizePath(value);
+    const marker = "/uploads/";
+    const index = normalized.toLowerCase().lastIndexOf(marker);
+
+    if (index >= 0) {
+        return normalized
+            .slice(index + marker.length)
+            .replace(/^\/+/, "");
+    }
+
+    if (normalized.toLowerCase().startsWith("uploads/")) {
+        return normalized.slice("uploads/".length);
+    }
+
+    return "";
+};
+
 const findUploadedFile = (fileName) => {
     if (!fileName) {
         return null;
@@ -67,20 +108,63 @@ const findUploadedFile = (fileName) => {
     return null;
 };
 
-const resolveDocumentPath = (filePath) => {
-    if (!filePath) {
-        return null;
+const resolveDocumentPath = (filePath, alternativeNames = []) => {
+
+    const normalized = normalizePath(filePath);
+    const baseName = normalized ? path.posix.basename(normalized) : "";
+    const relativeKey = normalized ? uploadRelativeKey(normalized) : "";
+
+    const candidates = [];
+
+    if (normalized) {
+        candidates.push(normalized);
+        candidates.push(path.resolve(BACKEND_ROOT, normalized));
+        candidates.push(path.resolve(normalized));
     }
 
-    const absolutePath = path.isAbsolute(filePath)
-        ? filePath
-        : path.resolve(BACKEND_ROOT, filePath);
-
-    if (fs.existsSync(absolutePath)) {
-        return absolutePath;
+    if (relativeKey) {
+        for (const root of UPLOAD_ROOTS) {
+            candidates.push(path.join(root, relativeKey));
+        }
     }
 
-    return findUploadedFile(path.basename(filePath));
+    if (baseName) {
+        for (const root of UPLOAD_ROOTS) {
+            candidates.push(path.join(root, baseName));
+        }
+    }
+
+    // Alternativa pelo nome original (ex.: "Quimica_2020.pdf"):
+    // acontece quando o PDF é copiado à mão para src/uploads.
+    const alternativeBaseNames = alternativeNames
+        .map((name) => path.posix.basename(normalizePath(name)))
+        .filter(Boolean);
+
+    for (const name of alternativeBaseNames) {
+        for (const root of UPLOAD_ROOTS) {
+            candidates.push(path.join(root, name));
+        }
+    }
+
+    for (const candidate of candidates) {
+        if (isReadableFile(candidate)) {
+            return candidate;
+        }
+    }
+
+    for (const name of [baseName, ...alternativeBaseNames]) {
+        if (!name) {
+            continue;
+        }
+
+        const found = findUploadedFile(name);
+
+        if (found) {
+            return found;
+        }
+    }
+
+    return null;
 };
 
 
@@ -269,8 +353,8 @@ class ExamDocumentService {
     // ==================================================
 
     async findExamDocument(examId){
-        const document =
-            await ExamDocument.findOne({
+        const documents =
+            await ExamDocument.findAll({
                 where: {
                     exam_id:
                         examId,
@@ -285,28 +369,46 @@ class ExamDocumentService {
             });
 
 
-        if (!document) {
+        if (!documents.length) {
+            console.warn(
+                `[enunciado] Exame ${examId}: nenhum documento do tipo "exam" registado ` +
+                "em exam_documents. Envie o PDF do enunciado na página do exame."
+            );
+
             return null;
         }
 
 
-        // Caminho guardado pode ser absoluto ou
-        // relativo à raiz do backend; se não existir
-        // neste servidor, procura-se pelo nome dentro
-        // de src/uploads (BD copiada de outra máquina).
-        const absolutePath =
-            resolveDocumentPath(document.file_path);
+        // O caminho guardado pode ser absoluto de outra
+        // máquina (ex.: D:\Projectos\...): tenta-se cada
+        // registo do mais recente para o mais antigo até
+        // haver um ficheiro legível em disco.
+        for (const document of documents) {
+
+            const absolutePath =
+                resolveDocumentPath(
+                    document.file_path,
+                    [document.original_name]
+                );
 
 
-        if (!absolutePath) {
-            return null;
+            if (absolutePath) {
+                return {
+                    document,
+                    absolutePath
+                };
+            }
+
+
+            console.warn(
+                `[enunciado] Exame ${examId}: documento ${document.id} ` +
+                `(${document.original_name || "sem nome"}) aponta para ` +
+                `"${document.file_path}" e o ficheiro não existe em src/uploads.`
+            );
         }
 
 
-        return {
-            document,
-            absolutePath
-        };
+        return null;
     }
 
 
@@ -336,8 +438,8 @@ class ExamDocumentService {
     // ==================================================
 
     async findAnswerKeyDocument(examId){
-        const document =
-            await ExamDocument.findOne({
+        const documents =
+            await ExamDocument.findAll({
                 where: {
                     exam_id:
                         examId,
@@ -352,24 +454,36 @@ class ExamDocumentService {
             });
 
 
-        if (!document) {
+        if (!documents.length) {
             return null;
         }
 
 
-        const absolutePath =
-            resolveDocumentPath(document.file_path);
+        for (const document of documents) {
+
+            const absolutePath =
+                resolveDocumentPath(
+                    document.file_path,
+                    [document.original_name]
+                );
 
 
-        if (!absolutePath) {
-            return null;
+            if (absolutePath) {
+                return {
+                    document,
+                    absolutePath
+                };
+            }
+
+
+            console.warn(
+                `[gabarito] Exame ${examId}: documento ${document.id} ` +
+                `aponta para "${document.file_path}" e o ficheiro não existe em src/uploads.`
+            );
         }
 
 
-        return {
-            document,
-            absolutePath
-        };
+        return null;
     }
 
 
