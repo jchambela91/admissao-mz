@@ -234,6 +234,7 @@ class ExtractedQuestionService {
             options,
             answer,
             answer_text,
+            option_texts,
             ...questionData
         } = data;
 
@@ -381,6 +382,40 @@ class ExtractedQuestionService {
                 await option.update(
                     changes
                 );
+
+            }
+
+        }
+
+
+        // Texto de cada alternativa (A–E), editável no painel de
+        // revisão: a extracção deixa alternativas sem texto
+        // (imagens, tabelas, OCR) e elas impedem a publicação —
+        // question_options.option_text é obrigatório na questão
+        // oficial.
+        if (option_texts && typeof option_texts === "object") {
+
+            for (const option of question.options) {
+
+                const key =
+                    String(option.option_letter || "")
+                        .trim()
+                        .toUpperCase();
+
+                if (
+                    !Object.prototype.hasOwnProperty.call(
+                        option_texts,
+                        key
+                    )
+                ) {
+                    continue;
+                }
+
+
+                await option.update({
+                    option_text:
+                        String(option_texts[key] ?? "").trim()
+                });
 
             }
 
@@ -707,6 +742,28 @@ async approve(id) {
 
             throw new Error(
                 "A questão deve possuir apenas uma alternativa correta"
+            );
+
+        }
+
+
+        // Alternativas sem texto não podem virar opções oficiais:
+        // question_options.option_text é NOT NULL (o aluno veria a
+        // alternativa vazia). Falha aqui, com uma mensagem clara,
+        // em vez do erro do Sequelize a meio da publicação.
+        const withoutText =
+            extracted.options.find(
+                option =>
+                    !String(option.option_text ?? "").trim()
+            );
+
+
+        if (withoutText) {
+
+            throw new Error(
+                `A alternativa ${withoutText.option_letter} da questão ` +
+                `${extracted.question_number || extracted.id} está sem texto. ` +
+                "Preencha as alternativas antes de publicar."
             );
 
         }

@@ -1149,6 +1149,18 @@ const getAutoPublishReadiness = async (exam) => {
                 reason: `enunciado ou alternativas incompletos na questão ${number}`
             };
         }
+        // Alternativa sem texto (imagem, tabela, OCR falhado) não
+        // pode ir para a questão oficial: question_options.option_text
+        // é NOT NULL e o aluno veria a alternativa vazia.
+        const emptyOption = (question.options || []).find(
+            (option) => !String(option.option_text ?? "").trim()
+        );
+        if (emptyOption) {
+            return {
+                ready: false,
+                reason: `A alternativa ${emptyOption.option_letter} da questão ${number} está sem texto. Preencha as alternativas antes de publicar.`
+            };
+        }
         if (question.options.filter((option) => option.is_correct === true).length !== 1) {
             return {
                 ready: false,
@@ -1216,6 +1228,15 @@ export const validateAndPublishExam = async (examId, answers = {}) => {
         }
         if (!question.statement?.trim() || (question.options?.length || 0) < 2) {
             throw new Error(`A questão ${number} não tem enunciado ou alternativas suficientes.`);
+        }
+        const emptyOption = (question.options || []).find(
+            (option) => !String(option.option_text ?? "").trim()
+        );
+        if (emptyOption) {
+            throw new Error(
+                `A alternativa ${emptyOption.option_letter} da questão ${number} está sem texto. ` +
+                "Preencha as alternativas antes de publicar."
+            );
         }
         const letter = String(answers[String(number)] || "").trim().toUpperCase();
         const correctOption = question.options.find(

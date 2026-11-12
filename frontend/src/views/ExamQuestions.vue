@@ -268,7 +268,12 @@ const buildAnswerDraft = (question) => {
         question_number: question.question_number ?? "",
         statement: question.statement || "",
         answer: String(correct?.option_letter || "").toUpperCase(),
-        answer_text: correct?.option_text || ""
+        options: Object.fromEntries(
+            (question.options || []).map((option) => [
+                String(option.option_letter || "").toUpperCase(),
+                option.option_text || ""
+            ])
+        )
     };
 };
 
@@ -322,23 +327,43 @@ const normalizeAnswer = (question) => {
         .slice(0, 2);
 };
 
-// Ao trocar a alternativa correta, o texto da resposta passa a
-// ser o texto dessa alternativa tal como está no banco.
-const loadAnswerTextForLetter = (question) => {
+// Compara o texto das alternativas A–E do rascunho com o que
+// veio do banco (o botão Guardar só fica ativo com diferenças).
+const sameOptionTexts = (draftOptions = {}, snapshotOptions = {}) => {
+    const letters = new Set([
+        ...Object.keys(draftOptions || {}),
+        ...Object.keys(snapshotOptions || {})
+    ]);
+
+    for (const letter of letters) {
+        if (
+            String(draftOptions?.[letter] ?? "").trim() !==
+            String(snapshotOptions?.[letter] ?? "").trim()
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+};
+
+// Alternativas desta questão que estão sem texto no rascunho:
+// impedem a publicação, porque question_options.option_text é
+// obrigatório na questão oficial.
+const emptyOptionLetters = (question) => {
     const draft = answerDrafts.value[question.id];
 
-    if (!draft) return;
+    if (!draft) return [];
 
-    normalizeAnswer(question);
-
-    const option = (question.options || []).find(
-        (item) =>
-            String(item.option_letter).toUpperCase() ===
-            String(draft.answer).toUpperCase()
+    return questionLetters(question).filter(
+        (letter) => !String(draft.options?.[letter] || "").trim()
     );
-
-    draft.answer_text = option?.option_text || "";
 };
+
+// A alternativa escolhida como correta fica destacada na lista.
+const isCorrectLetter = (question, letter) =>
+    String(answerDrafts.value[question.id]?.answer || "")
+        .toUpperCase() === letter;
 
 const isDraftDirty = (question) => {
     const draft = answerDrafts.value[question.id];
@@ -353,8 +378,7 @@ const isDraftDirty = (question) => {
             String(snapshot.question_number ?? "").trim() ||
         String(draft.answer || "").trim().toUpperCase() !==
             String(snapshot.answer || "").trim().toUpperCase() ||
-        String(draft.answer_text || "").trim() !==
-            String(snapshot.answer_text || "").trim()
+        !sameOptionTexts(draft.options, snapshot.options)
     );
 };
 
@@ -391,25 +415,30 @@ const saveAnswerDraft = async (question, showMessage = true) => {
         const { number, letter } = validateDraft(question);
         const draft = answerDrafts.value[question.id];
         const statement = String(draft.statement).trim();
-        const answerText = String(draft.answer_text || "").trim();
+        const optionTexts = { ...(draft.options || {}) };
 
         await api.put(`/extraction/questions/${question.id}`, {
             statement,
             question_number: number,
             answer: letter,
-            answer_text: answerText
+            option_texts: optionTexts
         });
 
         question.statement = statement;
         question.question_number = number;
         (question.options || []).forEach((option) => {
-            const isCorrect =
-                String(option.option_letter).toUpperCase() === letter;
+            const optionLetter =
+                String(option.option_letter).toUpperCase();
 
-            option.is_correct = isCorrect;
+            option.is_correct = optionLetter === letter;
 
-            if (isCorrect) {
-                option.option_text = answerText;
+            if (
+                Object.prototype.hasOwnProperty.call(
+                    optionTexts,
+                    optionLetter
+                )
+            ) {
+                option.option_text = optionTexts[optionLetter];
             }
         });
 
@@ -417,7 +446,7 @@ const saveAnswerDraft = async (question, showMessage = true) => {
             question_number: number,
             statement,
             answer: letter,
-            answer_text: answerText
+            options: { ...optionTexts }
         };
         answerSnapshots.value[question.id] = { ...answerDrafts.value[question.id] };
 
@@ -1321,7 +1350,6 @@ onMounted(() => {
                             v-model="answerDrafts[question.id].answer"
                             class="form-select answer-select"
                             :disabled="savingAnswerId === question.id"
-                            @change="loadAnswerTextForLetter(question)"
                         >
                             <option value="">Escolha a alternativa</option>
                             <option
@@ -1335,18 +1363,35 @@ onMounted(() => {
                     </div>
 
                     <div class="answer-field answer-field-answer">
-                        <label
-                            class="answer-field-label"
-                            :for="`answer-text-${question.id}`"
-                        >Texto da resposta — editável</label>
-                        <textarea
-                            :id="`answer-text-${question.id}`"
-                            v-model="answerDrafts[question.id].answer_text"
-                            class="form-control answer-text-input"
-                            rows="2"
-                            placeholder="Escreva o texto da resposta correta"
-                            :disabled="savingAnswerId === question.id"
-                        ></textarea>
+                        <span class="answer-field-label">
+                            Texto das alternativas — editável
+                        </span>
+                        <div class="answer-options">
+                            <label
+                                v-for="letter in questionLetters(question)"
+                                :key="letter"
+                                class="answer-option-row"
+                                :class="{
+                                    'is-correct': isCorrectLetter(question, letter)
+                                }"
+                            >
+                                <span class="answer-option-letter">{{ letter }}</span>
+                                <input
+                                    v-model="answerDrafts[question.id].options[letter]"
+                                    type="text"
+                                    class="form-control answer-option-input"
+                                    :placeholder="`Texto da alternativa ${letter}`"
+                                    :disabled="savingAnswerId === question.id"
+                                />
+                            </label>
+                        </div>
+                        <small
+                            v-if="emptyOptionLetters(question).length"
+                            class="answer-hint answer-hint-warning"
+                        >
+                            Alternativa(s) sem texto ({{ emptyOptionLetters(question).join(', ') }})
+                            impedem a publicação.
+                        </small>
                     </div>
 
                     <div class="answer-bottom-row">
@@ -2055,6 +2100,52 @@ onMounted(() => {
     margin-top: 4px;
     color: #8a94a6;
     font-size: 0.68rem;
+}
+
+.answer-hint-warning {
+    color: #b54708;
+    font-weight: 600;
+}
+
+.answer-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.answer-option-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+}
+
+.answer-option-row.is-correct {
+    border-color: #b7e0c4;
+    background: #f2fbf5;
+}
+
+.answer-option-letter {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #eef5ff;
+    color: #2d607e;
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.answer-option-input {
+    border: 1px solid #dfe5ec;
+    border-radius: 10px;
+    font-size: 0.88rem;
 }
 
 .answer-save {
