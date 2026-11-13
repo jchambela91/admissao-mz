@@ -276,8 +276,7 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
         .map(row => ({
             y: row.y,
             labels: [...row.labels].sort((a, b) => a.x - b.x)
-        }))
-        .filter(row => row.labels.length >= 2);
+        }));
 
     for (let first = 0; first < continuations.length; first += 1) {
         if (continuations[first].labels[0].letter !== "A") continue;
@@ -337,13 +336,43 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
         unique.push(group);
     }
 
+    // Um grupo não pode juntar letras de linhas diferentes. A leitura
+    // em coluna e a leitura em linha chegam a coser, por exemplo, o
+    // "A B" da questão 2 com o "E" da questão 3 (ficam duas linhas de
+    // distância), e as bolinhas desse grupo saíam espalhadas por duas
+    // questões. As alternativas de uma questão cabem em ~30px.
+    const MAX_GROUP_SPREAD = 32;
+
+    const coherent = groups.filter(group => {
+        const ys = group.map(label => label.baselineY);
+
+        return Math.max(...ys) - Math.min(...ys) <= MAX_GROUP_SPREAD;
+    });
+
     // A leitura em coluna pode devolver um grupo parcial ("A, B, C")
     // quando uma letra está alguns décimos acima das restantes; nesse
     // caso a leitura em linha encontra o grupo completo ("A–E").
     // Ficamos sempre com o grupo que tem mais alternativas.
     const complete = [];
 
-    for (const group of [...unique].sort((a, b) => b.length - a.length)) {
+    for (const group of [...coherent].sort((a, b) => b.length - a.length)) {
+        // Salta os grupos coerentes repetidos (a mesma linha lida duas
+        // vezes): se já está um grupo com as mesmas letras na mesma
+        // posição, este não acrescenta nada e só duplicaria bolinhas.
+        const duplicate = complete.some(kept => {
+            const shared = group.filter(label =>
+                kept.some(other =>
+                    other.letter === label.letter &&
+                    Math.abs(other.x - label.x) <= 3 &&
+                    Math.abs(other.baselineY - label.baselineY) <= 3
+                )
+            ).length;
+
+            return shared >= Math.min(3, group.length);
+        });
+
+        if (duplicate) continue;
+
         const isPartial = complete.some(bigger =>
             bigger.length > group.length &&
             Math.abs((bigger[0]?.baselineY || 0) - (group[0]?.baselineY || 0)) <= 6 &&
@@ -393,7 +422,12 @@ export const detectQuestionAnchors = (items, viewport, Util, questionNumbers) =>
 
     for (const item of items) {
         const text = String(item.str || "").trim();
-        const match = text.match(/^(\d{1,3})(?:[.)]?(?:\s|$))/);
+
+        // O OCR separa o número do enunciado com o que encontrar:
+        // "12. ...", "15.| ...", "11.] ...", "17.| O enésimo...".
+        // Antes só "12." e "12" contavam, e as questões 15 a 19 de uma
+        // prova ficavam sem âncora nenhuma.
+        const match = text.match(/^(\d{1,3})\s*[.)\]|:]*\s*(?=\S|$)/);
         if (!match) continue;
 
         const questionNumber = Number(match[1]);
@@ -436,16 +470,21 @@ export const detectQuestionAnchors = (items, viewport, Util, questionNumbers) =>
     for (const column of columns) {
         const ordered = [...column.anchors].sort((a, b) => a.y - b.y);
         const sequence = [];
-        let lastNumber = -1;
+        const seen = new Set();
 
         for (const anchor of ordered) {
-            // Números repetidos (instruções "1. 2. 3." no topo, por
-            // exemplo) e números fora de ordem são ignorados: fica a
-            // primeira ocorrência da sequência crescente.
-            if (anchor.questionNumber <= lastNumber) continue;
+            // O mesmo número pode aparecer duas vezes na página: nas
+            // instruções do topo ("1. Preencha...", "2. Na FOLHA...")
+            // e outra vez na questão verdadeira. Antes ficava só o
+            // primeiro, a questão real perdia a âncora e as bolinhas
+            // desciam uma questão. Ficam os dois; quem escolhe é a
+            // distância ao grupo de alternativas (anchorAbove).
+            const signature = `${anchor.questionNumber}-${Math.round(anchor.y)}`;
+
+            if (seen.has(signature)) continue;
+            seen.add(signature);
 
             sequence.push({ ...anchor, columnX: column.x });
-            lastNumber = anchor.questionNumber;
         }
 
         // Uma coluna com um único número isolado não serve de âncora
@@ -477,6 +516,15 @@ const mapGroup = (group, question) =>
         }))
         .filter(item => item.option);
 
+/*
+ * Um número só serve de âncora se estiver mesmo por cima das
+ * alternativas. A 460px de distância apanhava também os números das
+ * instruções do cabeçalho ("1. Preencha as suas respostas..."), o que
+ * empurrava todas as questões uma linha abaixo. O enunciado de uma
+ * questão fica no máximo a ~110px das suas alternativas.
+ */
+const MAX_ANCHOR_DISTANCE = 110;
+
 const anchorAbove = (group, anchors) => {
     const groupY = Math.min(...group.map(label => label.baselineY));
     const groupX = Math.min(...group.map(label => label.x));
@@ -485,7 +533,7 @@ const anchorAbove = (group, anchors) => {
         anchor =>
             anchor.x <= groupX + 4 &&
             anchor.y <= groupY + 8 &&
-            groupY - anchor.y <= 460
+            groupY - anchor.y <= MAX_ANCHOR_DISTANCE
     );
 
     if (!candidates.length) return null;
@@ -556,35 +604,31 @@ export const buildDocumentTargets = ({ pages, questions }) => {
     // salta (41, 42, 44...) ou o OCR lê um número que não existe, o
     // grupo não pode ficar sem bolinhas nem roubar a questão seguinte:
     // usa-se a questão livre mais próxima do número lido.
-    const ANCHOR_TOLERANCE = 5;
-
+    /*
+     * O número impresso tem de existir na base, tal e qual. A procura
+     * "da questão livre mais próxima" (tolerância 5, depois 1) parecia
+     * inofensiva mas era ela que punha as bolinhas uma questão abaixo:
+     * numa prova em que a base não tem a questão 14, o grupo da 14 ia
+     * para a 15; sem a 10, ia para a 15; etc. Um grupo sem número
+     * conhecido fica por colocar (e o aluno responde no painel ao
+     * lado) — nunca numa questão vizinha.
+     */
     const resolveQuestion = anchorNumber => {
         const exact = byNumber.get(anchorNumber);
 
-        if (exact && !used.has(exact.id)) {
-            return exact;
-        }
+        if (!exact) return null;
 
-        let best = null;
-
-        for (const question of ordered) {
-            if (used.has(question.id)) continue;
-
-            const distance = Math.abs(
-                Number(question.question_number) - anchorNumber
-            );
-
-            if (!best || distance < best.distance) {
-                best = { question, distance };
-            }
-        }
-
-        if (!best || best.distance > ANCHOR_TOLERANCE) {
-            return null;
-        }
-
-        return best.question;
+        // Se a questão do número impresso já está preenchida, este
+        // grupo é uma leitura repetida da mesma linha (o OCR parte as
+        // alternativas em dois grupos).
+        return used.has(exact.id) ? null : exact;
     };
+
+    // As questões aparecem na prova sempre por ordem crescente. Um
+    // número que quebre a ordem é ruído do OCR (o "1" de uma fórmula
+    // na página 2, por exemplo) e não pode colocar bolinhas numa
+    // questão que já passou.
+    let lastPlacedNumber = -Infinity;
 
     const used = new Set();
     const results = pages.map(page => ({
@@ -593,6 +637,7 @@ export const buildDocumentTargets = ({ pages, questions }) => {
     }));
 
     const pending = [];
+    const anchored = [];
 
     // ---- 1) Pelo número impresso acima das alternativas ------------
     pages.forEach((page, pageIndex) => {
@@ -613,12 +658,19 @@ export const buildDocumentTargets = ({ pages, questions }) => {
                     return;
                 }
 
+                if (Number(question.question_number) <= lastPlacedNumber) {
+                    pending.push({ pageIndex, group });
+                    return;
+                }
+
                 if (mapGroup(group, question).length < 2) {
                     pending.push({ pageIndex, group });
                     return;
                 }
 
                 used.add(question.id);
+                lastPlacedNumber = Number(question.question_number);
+                anchored.push({ pageIndex, group, question });
                 buildTargets({
                     group,
                     question,
@@ -629,47 +681,86 @@ export const buildDocumentTargets = ({ pages, questions }) => {
             });
     });
 
-    // ---- 2) Pela ordem de leitura do documento ---------------------
-    // Nas provas digitalizadas o número da questão ou não existe no
-    // texto, ou vem colado ao enunciado e com erros de OCR. Como as
-    // questões da base foram extraídas deste mesmo PDF e na mesma
-    // ordem, as alternativas que sobraram pertencem às questões que
-    // ainda estão livres, por ordem.
-    //
-    // A procura começa sempre na primeira questão livre (e não num
-    // cursor que só avança): com a numeração a saltar, o cursor
-    // deixava para trás questões por preencher e as bolinhas
-    // saltavam-nas.
-    for (const { pageIndex, group } of pending) {
-        let found = -1;
+    const yOf = group => Math.min(...group.map(label => label.baselineY));
 
-        for (let index = 0; index < ordered.length; index += 1) {
-            const question = ordered[index];
+    // ---- 2) Preencher as lacunas entre questões identificadas ------
+    // Os grupos que ficaram sem número (enunciado e alternativas na
+    // mesma linha, OCR aos pedaços) só podem ir para as questões que
+    // estão entre a âncora de cima e a de baixo. E só quando o número
+    // de grupos é igual ao número de questões dessa lacuna: assim o
+    // grupo mais próximo da âncora de baixo fica com a questão
+    // imediatamente antes dela, que é o que evita o deslize de um
+    // número (a questão 1 a herdar as bolinhas da 2).
+    const orderedAnchors = anchored
+        .map(entry => ({ ...entry, y: yOf(entry.group) }))
+        .sort((a, b) => a.pageIndex - b.pageIndex || a.y - b.y);
 
-            if (used.has(question.id)) continue;
+    const loose = pending
+        .map(item => ({ ...item, y: yOf(item.group) }))
+        .sort((a, b) => a.pageIndex - b.pageIndex || a.y - b.y);
 
-            const mapped = mapGroup(group, question);
+    const gapKeyFor = item => {
+        let before = null;
+        let after = null;
 
-            // As alternativas lidas têm de existir na questão, quase
-            // todas, para não colar um grupo à questão errada.
-            if (mapped.length < Math.min(group.length, 3)) continue;
-            if (mapped.length < group.length - 1) continue;
+        for (const anchor of orderedAnchors) {
+            const isBefore =
+                anchor.pageIndex < item.pageIndex ||
+                (anchor.pageIndex === item.pageIndex && anchor.y < item.y);
 
-            found = index;
-            break;
+            if (isBefore) before = anchor;
+            else {
+                after = anchor;
+                break;
+            }
         }
 
-        if (found === -1) continue;
+        return { before, after };
+    };
 
-        const question = ordered[found];
-        used.add(question.id);
+    const gaps = new Map();
 
-        buildTargets({
-            group,
-            question,
-            page: pages[pageIndex],
-            questions: ordered,
-            targets: results[pageIndex].targets
+    for (const item of loose) {
+        const { before, after } = gapKeyFor(item);
+        const key = `${before ? before.question.id : "inicio"}-${after ? after.question.id : "fim"}`;
+
+        if (!gaps.has(key)) gaps.set(key, { before, after, groups: [] });
+        gaps.get(key).groups.push(item);
+    }
+
+    for (const gap of gaps.values()) {
+        const low = gap.before ? Number(gap.before.question.question_number) : -Infinity;
+        const high = gap.after ? Number(gap.after.question.question_number) : Infinity;
+
+        const free = ordered.filter(question => {
+            const number = Number(question.question_number);
+
+            return !used.has(question.id) && number > low && number < high;
+        });
+
+        // Só quando os dois lados batem certo. Um grupo a mais ou a
+        // menos significa que a leitura do PDF não corresponde à base
+        // e qualquer atribuição seria um palpite.
+        if (!free.length || free.length !== gap.groups.length) continue;
+
+        // Antes da primeira questão identificada alinha-se pelo fim (a
+        // última questão antes da âncora), nunca pelo início do exame.
+        const targets = gap.before ? free : free.slice(free.length - gap.groups.length);
+
+        targets.forEach((question, index) => {
+            const item = gap.groups[index];
+
+            if (!item) return;
+            if (mapGroup(item.group, question).length < 3) return;
+
+            used.add(question.id);
+            buildTargets({
+                group: item.group,
+                question,
+                page: pages[item.pageIndex],
+                questions: ordered,
+                targets: results[item.pageIndex].targets
+            });
         });
     }
 
