@@ -557,7 +557,40 @@ const buildTargets = ({
     const questionIndex = questions.findIndex(item => item.id === question.id);
 
     mapped.forEach(({ label, option }) => {
-        const diameter = 19;
+        const scale = page.scaleFactor || 1;
+
+        /*
+         * Área clicável da alternativa: começa na letra impressa ("A.")
+         * e vai até à letra seguinte da mesma linha, de modo a cobrir
+         * também o texto da opção ("A. Massa molar"). Antes desenhava-se
+         * um círculo de 19px à esquerda da letra: quando o OCR lia mal a
+         * posição, o círculo caía em cima da letra e tapava-a.
+         */
+        const rowMates = group
+            .filter(other =>
+                Math.abs(other.baselineY - label.baselineY) <= 6 &&
+                other.x > label.x
+            )
+            .sort((a, b) => a.x - b.x);
+
+        // A última alternativa da linha não tem letra seguinte: fica
+        // com uma caixa curta (o texto pode continuar para lá dela).
+        const nextX = rowMates.length
+            ? rowMates[0].x
+            : Math.min(page.pageWidth / scale, label.x + 90);
+
+        // Inclui o círculo impresso à esquerda da letra: é aí que o
+        // aluno tenta clicar por hábito.
+        const left = Math.max(2, (label.x - 20) * scale);
+        const right = Math.min(
+            page.pageWidth - 2,
+            Math.max(left + 24, nextX * scale - 4)
+        );
+
+        const top = Math.max(
+            2,
+            label.baselineY * scale - (label.fontHeight || 12) * scale - 4
+        );
 
         targets.push({
             question,
@@ -568,19 +601,10 @@ const buildTargets = ({
             optionId: option.id,
             letter: label.letter,
             pageNumber: page.pageNumber,
-            x: Math.max(
-                3,
-                Math.min(
-                    page.pageWidth - diameter - 3,
-                    label.x * page.scaleFactor - diameter - 5
-                )
-            ),
-            y: Math.max(
-                3,
-                label.baselineY * page.scaleFactor -
-                    (label.fontHeight * page.scaleFactor) / 2 -
-                    diameter / 2
-            )
+            x: left,
+            y: top,
+            width: Math.max(24, right - left),
+            height: (label.fontHeight || 12) * scale + 12
         });
     });
 };

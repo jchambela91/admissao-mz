@@ -199,7 +199,12 @@
                                             selected: selectedFor(target.question) === target.option.id,
                                             current: activeQuestionIndex === target.questionIndex
                                         }"
-                                        :style="{ left: `${target.x}px`, top: `${target.y}px` }"
+                                        :style="{
+                                            left: `${target.x}px`,
+                                            top: `${target.y}px`,
+                                            width: `${target.width}px`,
+                                            height: `${target.height}px`
+                                        }"
                                         :aria-label="`Questão ${target.questionNumber}, alternativa ${target.letter}`"
                                         :title="`Questão ${target.questionNumber} · ${target.letter}`"
                                         :aria-pressed="selectedFor(target.question) === target.option.id"
@@ -337,7 +342,7 @@
                             <header class="answer-options-header">
                                 <div>
                                     <h6><i class="bi bi-ui-radios me-2"></i>Questão {{ displayQuestionNumber(activeQuestionIndex) }}</h6>
-                                    <small>Escolha uma alternativa. As bolinhas no PDF ficam marcadas da mesma forma.</small>
+                                    <small>Toque numa letra para responder. No PDF também pode clicar sobre a alternativa.</small>
                                 </div>
                                 <button
                                     type="button"
@@ -354,6 +359,23 @@
                                     @click="goToQuestion(activeQuestionIndex + 1)"
                                 ><i class="bi bi-chevron-right"></i></button>
                             </header>
+                            <div
+                                class="answer-letter-row"
+                                role="group"
+                                :aria-label="`Resposta da questão ${displayQuestionNumber(activeQuestionIndex)}`"
+                            >
+                                <button
+                                    v-for="option in activeQuestionOptions"
+                                    :key="`letter-${option.id}`"
+                                    type="button"
+                                    class="answer-letter-button"
+                                    :class="{ selected: selectedFor(activeQuestion) === option.id }"
+                                    :aria-pressed="selectedFor(activeQuestion) === option.id"
+                                    :aria-label="`Questão ${displayQuestionNumber(activeQuestionIndex)}, alternativa ${option.option_letter}`"
+                                    :title="option.option_text || `Alternativa ${option.option_letter}`"
+                                    @click="selectOption(activeQuestion, option)"
+                                >{{ option.option_letter }}</button>
+                            </div>
                             <div class="answer-options-list">
                                 <button
                                     v-for="option in activeQuestionOptions"
@@ -1838,33 +1860,26 @@ onBeforeUnmount(() => {
 
 .pdf-page-canvas { display: block; }
 
+/*
+ * Área clicável invisível sobre a alternativa impressa: a letra e o
+ * texto ficam sempre legíveis (não há círculo por cima) e o clique é
+ * apanhado em toda a largura da opção.
+ */
 .pdf-answer-bubble {
     position: absolute;
     z-index: 2;
-    width: 19px;
-    height: 19px;
-    display: grid;
-    place-items: center;
+    display: block;
     padding: 0;
-    border: 2px solid #657886;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, .92);
-    cursor: pointer;
-    transition: transform .12s ease, background .12s ease, border-color .12s ease, box-shadow .12s ease;
-}
-
-.pdf-answer-bubble::after {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+    border: 0;
+    border-radius: 7px;
     background: transparent;
+    cursor: pointer;
+    transition: background .12s ease, box-shadow .12s ease;
 }
 
-.pdf-answer-bubble:hover { transform: scale(1.14); border-color: #1687b0; }
-.pdf-answer-bubble.current { box-shadow: 0 0 0 3px rgba(22, 135, 176, .2); }
-.pdf-answer-bubble.selected { border-color: #1185b5; background: #1185b5; }
-.pdf-answer-bubble.selected::after { background: #fff; }
+.pdf-answer-bubble:hover { background: rgba(22, 135, 176, .12); }
+.pdf-answer-bubble.current { box-shadow: inset 0 0 0 1px rgba(22, 135, 176, .4); }
+.pdf-answer-bubble.selected { background: rgba(17, 133, 181, .18); box-shadow: inset 0 0 0 2px #1185b5; }
 
 .pdf-sync-caption {
     display: flex;
@@ -2068,6 +2083,41 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     gap: 7px;
+}
+
+/*
+ * Letras A–E como botões: mesma largura para todas as questões, por
+ * isso a linha fica sempre alinhada, independentemente de onde as
+ * letras estão impressas no PDF.
+ */
+.answer-letter-row {
+    display: flex;
+    gap: 8px;
+    padding: 0 14px 12px;
+}
+
+.answer-letter-button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    padding: 0;
+    border: 1.5px solid #ced4da;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #173653;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    transition: all .15s ease;
+}
+
+.answer-letter-button:hover { border-color: #86b7fe; background: #f4f9ff; }
+
+.answer-letter-button.selected {
+    border-color: #0d6efd;
+    background: #0d6efd;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(13, 110, 253, .18);
 }
 
 .answer-option {
