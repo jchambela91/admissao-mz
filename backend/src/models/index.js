@@ -32,6 +32,7 @@ import SubscriptionPayment from "./SubscriptionPayment.js";
 import MpesaTransaction from "./MpesaTransaction.js";
 import PanelSetting from "./PanelSetting.js";
 import PanelAccess from "./PanelAccess.js";
+import DownloadUnlock from "./DownloadUnlock.js";
 import Scholarship from "./Scholarship.js";
 import ScholarshipApplication from "./ScholarshipApplication.js";
 import CvProfile from "./CvProfile.js";
@@ -645,6 +646,10 @@ StudentProgress.belongsTo(
 Client.hasMany(PanelAccess, { foreignKey: "client_id", as: "panelAccesses" });
 PanelAccess.belongsTo(Client, { foreignKey: "client_id", as: "client" });
 
+// Downloads pagos por grupo (exames resolvidos 185 MT, miscelâneas 35 MT).
+Client.hasMany(DownloadUnlock, { foreignKey: "client_id", as: "downloadUnlocks" });
+DownloadUnlock.belongsTo(Client, { foreignKey: "client_id", as: "client" });
+
 Scholarship.hasMany(ScholarshipApplication, { foreignKey: "scholarship_id", as: "applications" });
 ScholarshipApplication.belongsTo(Scholarship, { foreignKey: "scholarship_id", as: "scholarship" });
 
@@ -666,5 +671,5 @@ Recommendation.belongsTo(Client, { foreignKey: "recommended_client_id", as: "rec
 export {sequelize,User,Role,AdminSession,Client,ClientLoginCode,Account,Transaction,SubscriptionPlan,SubscriptionPayment,MpesaTransaction,University, Faculty,
     Course,Subject,CourseSubject,Topic,Question,QuestionOption,Exam,ExamDocument
     ,ExamExtractionJob,ExtractedQuestion,ExtractedQuestionOption,ExamQuestion,ExamAttempt,StudentAnswer,Edital,StudyMaterial,StudentProgress,ContactMessage,
-    PanelSetting,PanelAccess,Scholarship,ScholarshipApplication,CvProfile,PromoVideo,Recommendation}
+    PanelSetting,PanelAccess,DownloadUnlock,Scholarship,ScholarshipApplication,CvProfile,PromoVideo,Recommendation}
 

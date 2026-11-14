@@ -9,7 +9,28 @@ const isStudyMaterialClientRoute = (url) =>
     url.includes("/study-material/subject/") ||
     /\/study-material\/[^/]+\/(open|file)(\?|$)/.test(url);
 
-const isClientApiRoute = (url) => {
+/*
+ * Pedidos de desbloqueio de downloads: a MESMA rota serve o aluno e
+ * o admin, por isso o token depende do método:
+ *   POST /download-unlocks        -> aluno (criar pedido)
+ *   GET  /download-unlocks/my     -> aluno (os meus pedidos)
+ *   GET  /download-unlocks        -> admin (lista para validar)
+ *   POST /download-unlocks/:id/decide -> admin
+ * Sem esta distinção o browser enviava o token de admin e o backend
+ * respondia "Token inválido para cliente."
+ */
+const isClientUnlockRoute = (url, method) => {
+    const verb = String(method || "get").toLowerCase();
+
+    if (url.includes("/download-unlocks/my")) return true;
+    if (url.includes("/download-unlocks/") && url.includes("/decide")) return false;
+
+    const isRoot = /(^|\/)(api\/)?download-unlocks\/?(\?|$)/.test(url);
+
+    return isRoot && verb === "post";
+};
+
+const isClientApiRoute = (url, method) => {
     const clientRoutes = [
         "/client-auth",
         "/exam-attempts",
@@ -29,6 +50,7 @@ const isClientApiRoute = (url) => {
         /\/exams\/[^/?]+\/solved-document(?:\?|$)/.test(url) ||
         /\/panels\/[^/]+\/payments(?:\/|\?|$)/.test(url) ||
         /\/scholarships\/[^/]+\/apply(?:\?|$)/.test(url) ||
+        isClientUnlockRoute(url, method) ||
         isStudyMaterialClientRoute(url);
 };
 
@@ -46,7 +68,7 @@ api.interceptors.request.use(
         // ROTAS EXCLUSIVAS DO CLIENTE / ESTUDANTE
         // ====================================================
 
-        const isClientRoute = isClientApiRoute(url);
+        const isClientRoute = isClientApiRoute(url, config.method);
 
 
         // ====================================================
@@ -121,7 +143,7 @@ api.interceptors.response.use(
             // "preso" com a UI ainda a parecer autenticada.
             // ================================================
 
-            const isClientRoute = isClientApiRoute(url);
+            const isClientRoute = isClientApiRoute(url, error.config?.method);
 
             // Tentativas de autenticação falhadas não encerram
             // a sessão — a própria vista de login mostra o erro.

@@ -376,6 +376,14 @@
                                     @click="selectOption(activeQuestion, option)"
                                 >{{ option.option_letter }}</button>
                             </div>
+                            <p
+                                v-if="!activeQuestionOptions.length"
+                                class="answer-options-empty"
+                            >
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Esta questão está sem alternativas registadas. Avise o suporte para
+                                que sejam repostas.
+                            </p>
                             <div class="answer-options-list">
                                 <button
                                     v-for="option in activeQuestionOptions"
@@ -2090,6 +2098,16 @@ onBeforeUnmount(() => {
  * isso a linha fica sempre alinhada, independentemente de onde as
  * letras estão impressas no PDF.
  */
+.answer-options-empty {
+    margin: 0 14px 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fff6e5;
+    border: 1px solid #f0c36d;
+    color: #7a5300;
+    font-size: .85rem;
+}
+
 .answer-letter-row {
     display: flex;
     gap: 8px;

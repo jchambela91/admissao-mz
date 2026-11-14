@@ -397,6 +397,53 @@ class ExamService {
         // caderno, por isso não há questões a validar.
         const isCatalogue = Boolean(exam.catalog_only);
 
+
+        /*
+         * Nenhuma questão pode ser publicada sem alternativas. Uma
+         * questão assim aparece na lista do aluno (tem número) mas o
+         * cartão das respostas fica vazio — foi o caso da questão 79
+         * da Química II 2026. Acontece quando uma publicação antiga
+         * criou a questão oficial sem as linhas de question_options.
+         */
+        if (!isCatalogue && actualQuestions > 0) {
+
+            const examQuestions = await ExamQuestion.findAll({
+                where: { exam_id: exam.id },
+                attributes: ["question_id", "question_number"]
+            });
+
+            const optionRows = await QuestionOption.findAll({
+                where: {
+                    question_id: examQuestions.map(item => item.question_id)
+                },
+                attributes: ["question_id", "option_text"]
+            });
+
+            const usable = new Map();
+
+            for (const option of optionRows) {
+
+                if (!String(option.option_text ?? "").trim()) continue;
+
+                usable.set(
+                    option.question_id,
+                    (usable.get(option.question_id) || 0) + 1
+                );
+            }
+
+            const withoutOptions = examQuestions
+                .filter(item => (usable.get(item.question_id) || 0) < 2)
+                .map(item => item.question_number);
+
+            if (withoutOptions.length) {
+
+                throw new Error(
+                    `As questões ${withoutOptions.join(", ")} não têm alternativas ` +
+                    "registadas (mínimo 2). Corrija as alternativas antes de publicar."
+                );
+            }
+        }
+
         if (
             exam.total_questions <= 0 &&
             !isCatalogue

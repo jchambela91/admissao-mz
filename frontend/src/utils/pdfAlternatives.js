@@ -123,6 +123,12 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
     const labels = [];
     const looseLetters = [];
 
+    // Grupos formados em coluna (alternativas empilhadas). São os
+    // únicos que podem ter várias linhas de altura; os grupos feitos a
+    // partir de linhas horizontais continuam limitados a ~30px para
+    // não voltar a costurar duas questões vizinhas.
+    const columnGroups = new Set();
+
     for (const item of items) {
         const text = String(item.str || "").trim();
         if (!text) continue;
@@ -148,7 +154,12 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
     // isso cada coluna é tratada à parte.
     const columnClusters = [];
 
-    for (const label of [...labels].sort((a, b) => a.x - b.x)) {
+    // As letras soltas ("A" num item só, com o texto da alternativa ao
+    // lado) também entram aqui: numa lista vertical A/B/C/D/E cada
+    // letra costuma vir num item separado, e antes só a leitura em
+    // linha as via — como cada linha tinha uma única letra, nunca
+    // formavam grupo e as alternativas em coluna não tinham bolinhas.
+    for (const label of [...labels, ...looseLetters].sort((a, b) => a.x - b.x)) {
         let cluster = columnClusters.find(
             item => Math.abs(item.x - label.x) <= 25
         );
@@ -170,7 +181,10 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
         let currentIndex = -1;
 
         const closeColumn = () => {
-            if (current.length >= 3) groups.push(current);
+            if (current.length >= 3) {
+                columnGroups.add(current);
+                groups.push(current);
+            }
             current = [];
             currentIndex = -1;
         };
@@ -342,11 +356,13 @@ export const detectAlternativeGroups = (items, viewport, Util) => {
     // distância), e as bolinhas desse grupo saíam espalhadas por duas
     // questões. As alternativas de uma questão cabem em ~30px.
     const MAX_GROUP_SPREAD = 32;
+    const MAX_COLUMN_SPREAD = 150;
 
     const coherent = groups.filter(group => {
         const ys = group.map(label => label.baselineY);
+        const spread = Math.max(...ys) - Math.min(...ys);
 
-        return Math.max(...ys) - Math.min(...ys) <= MAX_GROUP_SPREAD;
+        return spread <= (columnGroups.has(group) ? MAX_COLUMN_SPREAD : MAX_GROUP_SPREAD);
     });
 
     // A leitura em coluna pode devolver um grupo parcial ("A, B, C")

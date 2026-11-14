@@ -279,6 +279,18 @@ const routes = [
     },
 
     {
+        path: "/client/perguntas-frequentes",
+        name: "ClientFrequentQuestions",
+        component: () =>
+            import("../views/client/ClientFrequentQuestions.vue"),
+
+        meta: {
+            requiresClientAuth: true,
+            requiresSubscription: true
+        }
+    },
+
+    {
         path: "/client/results",
         name: "ClientResults",
         component: () =>

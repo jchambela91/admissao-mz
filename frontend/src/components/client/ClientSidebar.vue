@@ -18,6 +18,7 @@ const items = [
     { key: "results", label: "Meus Resultados", icon: "bi-clipboard2-data-fill", route: "ClientResults" },
     { key: "exams", label: "Meus Exames", icon: "bi-journal-check", route: "ClientExams" },
     { key: "solved", label: "Exames Resolvidos", icon: "bi-file-earmark-check", route: "ClientSolvedExams" },
+    { key: "frequent", label: "Perguntas frequentes", icon: "bi-patch-question", route: "ClientFrequentQuestions" },
     { key: "performance", label: "Desempenho", icon: "bi-graph-up-arrow", route: "ClientResults", query: { section: "performance" } },
     { key: "reports", label: "Relatórios de Estudo", icon: "bi-file-earmark-bar-graph", route: "ClientResults", query: { section: "history" } },
     { key: "scholarships", label: "Bolsas de Estudo", icon: "bi-award", route: "ClientScholarships" },

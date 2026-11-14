@@ -15,6 +15,154 @@ const panel = ref(null);
 const simulated = ref(true);
 const search = ref("");
 const subjectFilter = ref("");
+const universityFilter = ref("");
+
+// =====================================================
+// DESBLOQUEIO POR GRUPO (185 MT)
+//
+// A subscrição abre a página; cada grupo (disciplina +
+// universidade) é pago à parte e só fica disponível para
+// download depois de o admin validar o pedido.
+// =====================================================
+
+const unlocks = ref([]);
+const unlockAccess = ref([]);
+const unlockGroup = ref(null);
+const unlockPhone = ref("");
+const unlockProvider = ref("mpesa");
+const unlockBusy = ref(false);
+const unlockError = ref("");
+const unlockNotice = ref("");
+
+const UNLOCK_PRICE = 185;
+
+const unlockFor = (group) =>
+    unlockAccess.value.find((item) => item.group_key === group.key) || null;
+
+const pendingUnlockFor = (group) =>
+    unlocks.value.find(
+        (item) => item.group_key === group.key && item.status === "pending"
+    ) || null;
+
+const unlockExpiry = (group) => {
+    const access = unlockFor(group);
+    if (!access?.expires_at) return "";
+
+    return new Date(access.expires_at).toLocaleDateString("pt-MZ", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric"
+    });
+};
+
+const openUnlock = (group) => {
+    unlockGroup.value = unlockGroup.value === group.key ? null : group.key;
+    unlockError.value = "";
+    unlockNotice.value = "";
+
+    if (!unlockPhone.value) {
+        const digits = String(authStore.client?.phone || "").replace(/\D/g, "");
+        unlockPhone.value = digits.startsWith("258") ? digits.slice(3) : digits;
+    }
+};
+
+const sendUnlockRequest = async (group) => {
+    unlockBusy.value = true;
+    unlockError.value = "";
+
+    try {
+        const response = await api.post("/download-unlocks", {
+            scope: "solved_exams",
+            group_key: group.key,
+            group_label: group.label,
+            exam_ids: group.exams.map((exam) => exam.id),
+            provider: unlockProvider.value,
+            phone: unlockPhone.value
+        });
+
+        unlockNotice.value = response.data?.message || "Pedido registado.";
+        unlockGroup.value = null;
+        await load(true);
+    } catch (err) {
+        unlockError.value =
+            err.response?.data?.message || "Não foi possível registar o pedido.";
+    } finally {
+        unlockBusy.value = false;
+    }
+};
+
+// Universidades com exames resolvidos (UEM, UP, ...) para os
+// botões transparentes de filtro.
+const universities = computed(() => {
+    const map = new Map();
+
+    for (const exam of exams.value) {
+        const university = exam.university || {};
+        const id = university.id || exam.university_id;
+
+        if (!id) continue;
+
+        const entry = map.get(id) || {
+            id,
+            name: university.short_name || university.name || `Universidade ${id}`,
+            fullName: university.name || "",
+            count: 0
+        };
+
+        entry.count += 1;
+        map.set(id, entry);
+    }
+
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+});
+
+/*
+ * Publicidade no topo do cartão: uma imagem por disciplina e
+ * universidade. As imagens vivem em public/publicidade e foram
+ * reduzidas (900px de largura, JPEG) para não pesar a página.
+ */
+const POSTER_SLUGS = {
+    matematica: "matematica",
+    fisica: "fisica",
+    quimica: "quimica",
+    biologia: "biologia",
+    historia: "historia",
+    geografia: "geografia",
+    portugues: "portugues",
+    ingles: "ingles",
+    filosofia: "filosofia",
+    frances: "frances"
+};
+
+const normalizeKey = (value) =>
+    String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, "")
+        .trim();
+
+const posterFor = (group) => {
+    const university = `${group.shortName || ""} ${group.universityName || ""}`;
+    const code = /\buem\b/i.test(university)
+        ? "uem"
+        : /\bup\b/i.test(university)
+            ? "up"
+            : "";
+
+    if (!code) return "";
+
+    const slug = POSTER_SLUGS[normalizeKey(group.discipline)];
+
+    return slug ? `/publicidade/${code}-${slug}.jpg` : "";
+};
+
+// Uma combinação universidade + disciplina pode ainda não ter cartaz
+// (por exemplo UP com Matemática). Nesse caso escondemos a imagem,
+// em vez de deixar o ícone de imagem quebrada no topo do cartão.
+const hidePoster = (event) => {
+    event.target.style.display = "none";
+};
 
 // =====================================================
 // PAGAMENTO (taxa única — M-Pesa ou e-Mola)
@@ -106,12 +254,15 @@ const filteredExams = computed(() => {
         const matchesSubject = !subjectFilter.value ||
             Number(exam.subject_id) === Number(subjectFilter.value);
 
+        const matchesUniversity = !universityFilter.value ||
+            Number(exam.university_id || exam.university?.id) === Number(universityFilter.value);
+
         const matchesTerm = !term ||
             `${exam.title} ${exam.year} ${exam.subject?.name || ""} ${exam.university?.short_name || exam.university?.name || ""}`
                 .toLowerCase()
                 .includes(term);
 
-        return matchesSubject && matchesTerm;
+        return matchesSubject && matchesUniversity && matchesTerm;
     });
 });
 
@@ -184,10 +335,14 @@ const load = async (silent = false) => {
     error.value = "";
 
     try {
-        const [panelsResponse, examsResponse] = await Promise.all([
+        const [panelsResponse, examsResponse, unlocksResponse] = await Promise.all([
             api.get("/panels/me"),
-            api.get("/exams/solved")
+            api.get("/exams/solved"),
+            api.get("/download-unlocks/my").catch(() => ({ data: { unlocks: [], access: [] } }))
         ]);
+
+        unlocks.value = unlocksResponse.data?.unlocks || [];
+        unlockAccess.value = unlocksResponse.data?.access || [];
 
         panel.value = (panelsResponse.data.panels || [])
             .find((item) => item.key === "solved_exams") || null;
@@ -673,6 +828,24 @@ onBeforeUnmount(clearPaymentTimers);
                             <span class="count-badge">{{ disciplineGroups.length }}</span>
                         </div>
 
+                        <div v-if="universities.length" class="university-chips">
+                            <button
+                                type="button"
+                                class="university-chip"
+                                :class="{ active: !universityFilter }"
+                                @click="universityFilter = ''"
+                            >Todas</button>
+                            <button
+                                v-for="university in universities"
+                                :key="university.id"
+                                type="button"
+                                class="university-chip"
+                                :class="{ active: Number(universityFilter) === Number(university.id) }"
+                                :title="university.fullName"
+                                @click="universityFilter = String(university.id)"
+                            >{{ university.name }} <span>{{ university.count }}</span></button>
+                        </div>
+
                         <div class="filters">
                             <div class="search-field">
                                 <i class="bi bi-search"></i>
@@ -700,6 +873,14 @@ onBeforeUnmount(clearPaymentTimers);
                                 class="discipline-card"
                                 :class="{ locked: !hasAccess }"
                             >
+                                <img
+                                    v-if="posterFor(group)"
+                                    class="discipline-poster"
+                                    :src="posterFor(group)"
+                                    :alt="`Publicidade ${group.label}`"
+                                    loading="lazy"
+                                    @error="hidePoster"
+                                >
                                 <header class="discipline-head">
                                     <div class="discipline-title">
                                         <h3>{{ group.label }}</h3>
@@ -711,7 +892,7 @@ onBeforeUnmount(clearPaymentTimers);
                                     </div>
 
                                     <button
-                                        v-if="hasAccess"
+                                        v-if="hasAccess && unlockFor(group)"
                                         type="button"
                                         class="bundle-action"
                                         :disabled="bundlingKey === group.key"
@@ -722,11 +903,64 @@ onBeforeUnmount(clearPaymentTimers);
                                         {{ bundlingKey === group.key ? "A preparar..." : "Descarregar tudo" }}
                                     </button>
 
+                                    <button
+                                        v-else-if="hasAccess"
+                                        type="button"
+                                        class="unlock-action"
+                                        :disabled="Boolean(pendingUnlockFor(group))"
+                                        @click="openUnlock(group)"
+                                    >
+                                        <i class="bi bi-unlock me-2"></i>
+                                        {{ pendingUnlockFor(group) ? "Aguarda validação" : `Desbloquear ${UNLOCK_PRICE} MT` }}
+                                    </button>
+
                                     <span v-else class="discipline-lock">
                                         <i class="bi bi-lock-fill"></i>
                                         Bloqueado
                                     </span>
                                 </header>
+
+                                <p v-if="hasAccess && unlockFor(group)" class="unlock-note">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    Desbloqueado até {{ unlockExpiry(group) || "ao fim da subscrição" }}.
+                                </p>
+
+                                <p v-else-if="hasAccess && pendingUnlockFor(group)" class="unlock-note pending">
+                                    <i class="bi bi-hourglass-split"></i>
+                                    Pedido {{ pendingUnlockFor(group).reference }} · {{ pendingUnlockFor(group).amount }} MT.
+                                    Aguarda validação do administrador.
+                                </p>
+
+                                <div v-if="hasAccess && unlockGroup === group.key" class="unlock-form">
+                                    <p>
+                                        Pagamento único de <strong>{{ UNLOCK_PRICE }} MT</strong> para desbloquear
+                                        <strong>{{ group.label }}</strong>. Depois da validação do admin, o download
+                                        fica aberto até ao fim da sua subscrição.
+                                    </p>
+                                    <div class="unlock-fields">
+                                        <select v-model="unlockProvider" class="form-select form-select-sm">
+                                            <option value="mpesa">M-Pesa</option>
+                                            <option value="emola">e-Mola</option>
+                                        </select>
+                                        <input
+                                            v-model="unlockPhone"
+                                            type="tel"
+                                            class="form-control form-control-sm"
+                                            placeholder="Número de telemóvel"
+                                            inputmode="numeric"
+                                        >
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-primary"
+                                            :disabled="unlockBusy"
+                                            @click="sendUnlockRequest(group)"
+                                        >
+                                            <span v-if="unlockBusy" class="spinner-border spinner-border-sm me-2"></span>
+                                            Pedir desbloqueio
+                                        </button>
+                                    </div>
+                                    <small v-if="unlockError" class="text-danger">{{ unlockError }}</small>
+                                </div>
                             </article>
                         </div>
                     </section>
@@ -842,6 +1076,64 @@ onBeforeUnmount(clearPaymentTimers);
 .filters .form-select { height: 40px; border-color: #dbe5ec; font-size: .78rem; }
 
 .discipline-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.unlock-action {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 12px;
+    border: 1px solid #2d607e;
+    border-radius: 9px;
+    background: transparent;
+    color: #1d4a63;
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.unlock-action:hover:not(:disabled) { background: rgba(45, 96, 126, .08); }
+.unlock-action:disabled { opacity: .6; cursor: not-allowed; }
+
+.unlock-note { margin: 0; padding: 8px 14px; font-size: .74rem; color: #167653; background: #f2fbf7; display: flex; gap: 7px; align-items: flex-start; }
+.unlock-note.pending { color: #8a5a00; background: #fff8e8; }
+
+.unlock-form { padding: 10px 14px 14px; border-top: 1px dashed #e2ecf2; background: #fafcfe; }
+.unlock-form p { margin: 0 0 8px; font-size: .76rem; line-height: 1.5; color: #3d5567; }
+.unlock-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.unlock-fields select { max-width: 120px; }
+.unlock-fields input { max-width: 180px; }
+
+/*
+ * O cartaz é vertical (900x1120). Mostrar só uma faixa do topo
+ * deixava visível apenas o cabeçalho "2027: o teu ano na
+ * faculdade". Este enquadramento corta o cabeçalho e o texto
+ * do título, mantendo o aluno a resolver o exame com os livros
+ * e a faixa do preço (185 MT).
+ */
+.discipline-poster {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 900 / 505;
+    max-height: 240px;
+    object-fit: cover;
+    object-position: center 68%;
+    border-bottom: 1px solid #eef4f8;
+}
+
+.university-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.university-chip {
+    padding: 6px 13px;
+    border: 1px solid #cfdde7;
+    border-radius: 999px;
+    background: transparent;
+    color: #2d607e;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .2px;
+    transition: .15s ease;
+}
+.university-chip span { color: #7d95a6; font-weight: 600; }
+.university-chip:hover { border-color: #2d607e; background: rgba(45, 96, 126, .06); }
+.university-chip.active { border-color: #2d607e; background: rgba(45, 96, 126, .12); color: #173653; }
+
 .discipline-card { display: flex; flex-direction: column; border: 1px solid #e6edf2; border-radius: 14px; background: #fff; overflow: hidden; transition: .18s ease; }
 .discipline-card:hover { border-color: #cfe2ec; box-shadow: 0 12px 26px rgba(23,54,83,.07); }
 

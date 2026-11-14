@@ -239,6 +239,53 @@ class ExtractedQuestionService {
         } = data;
 
 
+        /*
+         * O painel envia o texto das alternativas A–E. Quando a
+         * extracção não criou nenhuma (alternativas em imagem, OCR que
+         * perdeu as linhas), a questão ficava impossível de corrigir: o
+         * aluno via-a na lista mas não tinha nada para clicar. Aqui as
+         * alternativas que faltam são criadas a partir do que o painel
+         * trouxe.
+         */
+        let optionRows = question.options || [];
+
+        if (option_texts && typeof option_texts === "object") {
+
+            const missing = [];
+
+            for (const key of ["A", "B", "C", "D", "E"]) {
+
+                const text = String(option_texts[key] ?? "").trim();
+
+                if (!text) continue;
+
+                const exists = optionRows.some(
+                    option =>
+                        String(option.option_letter || "")
+                            .trim()
+                            .toUpperCase() === key
+                );
+
+                if (!exists) missing.push({ letter: key, text });
+            }
+
+            if (missing.length) {
+
+                await ExtractedQuestionOption.bulkCreate(
+                    missing.map(item => ({
+                        extracted_question_id: question.id,
+                        option_letter: item.letter,
+                        option_text: item.text,
+                        is_correct: false
+                    }))
+                );
+
+                const fresh = await this.findById(id);
+                optionRows = fresh.options || [];
+            }
+        }
+
+
         const letter =
             answer === undefined ||
             answer === null
@@ -250,7 +297,7 @@ class ExtractedQuestionService {
 
         if (
             letter &&
-            !question.options.some(
+            !optionRows.some(
                 option =>
                     String(option.option_letter)
                         .toUpperCase() === letter
@@ -358,7 +405,10 @@ class ExtractedQuestionService {
                     : String(answer_text).trim();
 
 
-            for (const option of question.options) {
+            // optionRows (e não question.options): quando as
+            // alternativas acabaram de ser criadas acima, a associação
+            // antiga ainda não as tem.
+            for (const option of optionRows) {
 
                 const isCorrect =
                     String(option.option_letter)
@@ -395,7 +445,7 @@ class ExtractedQuestionService {
         // oficial.
         if (option_texts && typeof option_texts === "object") {
 
-            for (const option of question.options) {
+            for (const option of optionRows) {
 
                 const key =
                     String(option.option_letter || "")
@@ -509,6 +559,38 @@ class ExtractedQuestionService {
                     extracted.image || null
             });
 
+        }
+
+
+        // Alternativas que existem na questão extraída mas não na
+        // oficial (criadas depois da aprovação, ou perdidas numa
+        // publicação antiga) têm de ser criadas: é de question_options
+        // que o aluno responde.
+        const officialLetters = new Set(
+            officialOptions.map(option =>
+                String(option.option_letter || "")
+                    .trim()
+                    .toUpperCase()
+            )
+        );
+
+        for (const extracted of fresh.options || []) {
+
+            const letter = String(extracted.option_letter || "")
+                .trim()
+                .toUpperCase();
+
+            const text = String(extracted.option_text || "").trim();
+
+            if (!letter || !text || officialLetters.has(letter)) continue;
+
+            await QuestionOption.create({
+                question_id: fresh.approved_question_id,
+                option_letter: letter,
+                option_text: text,
+                is_correct: extracted.is_correct === true,
+                image: extracted.image || null
+            });
         }
 
 

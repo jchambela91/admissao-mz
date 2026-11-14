@@ -30,17 +30,53 @@ const panelAccesses = ref([]);
 const loadingAccesses = ref(false);
 const reviewingAccess = ref(null);
 
+// =====================================================
+// PEDIDOS DE DOWNLOAD (185 MT por grupo / 35 MT mistura)
+// O aluno pede dentro do painel; aqui valida-se e o grupo
+// abre até ao fim da subscrição dele.
+// =====================================================
+
+const downloadUnlocks = ref([]);
+const reviewingUnlock = ref(null);
+
+const pendingUnlocks = computed(() => downloadUnlocks.value.filter((item) => item.status === "pending"));
+
+const unlockScopeLabel = (scope) =>
+    scope === "frequent_questions" ? "Miscelâneas (35 MT)" : "Exames resolvidos (185 MT)";
+
+const decideUnlock = async (unlock, decision) => {
+    if (decision === "approve" && !window.confirm(`Desbloquear "${unlock.group_label}" para ${unlock.client?.name || "aluno"}?`)) {
+        return;
+    }
+
+    reviewingUnlock.value = unlock.id;
+    error.value = "";
+    success.value = "";
+
+    try {
+        const response = await api.post(`/download-unlocks/${unlock.id}/decide`, { decision });
+        success.value = response.data?.message || "Pedido actualizado.";
+        await load();
+    } catch (err) {
+        error.value = err.response?.data?.message || "Não foi possível decidir o pedido.";
+    } finally {
+        reviewingUnlock.value = null;
+    }
+};
+
 const load = async () => {
     loading.value = true;
     error.value = "";
     try {
-        const [subscriptionResponse, accessResponse] = await Promise.all([
+        const [subscriptionResponse, accessResponse, unlockResponse] = await Promise.all([
             api.get("/subscriptions/admin"),
-            api.get("/panels/admin/accesses").catch(() => ({ data: { accesses: [] } }))
+            api.get("/panels/admin/accesses").catch(() => ({ data: { accesses: [] } })),
+            api.get("/download-unlocks").catch(() => ({ data: { unlocks: [] } }))
         ]);
 
         data.value = subscriptionResponse.data;
         panelAccesses.value = accessResponse.data.accesses || [];
+        downloadUnlocks.value = unlockResponse.data.unlocks || [];
 
         for (const plan of data.value.plans || []) {
             planDrafts[plan.code] = {
@@ -367,6 +403,68 @@ onBeforeUnmount(() => paymentModal?.dispose());
                                     <span v-if="reviewingAccess === access.id" class="spinner-border spinner-border-sm me-1"></span>
                                     <i v-else class="bi bi-unlock me-1"></i>Activar
                                 </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card-header bg-white border-top px-4 py-3">
+                <h3 class="h6 fw-bold mb-1">Pedidos de download por grupo</h3>
+                <p class="text-muted small mb-0">
+                    185 MT por grupo de exames resolvidos e 35 MT por miscelâneas. Ao validar, o grupo
+                    abre para o aluno até ao fim da subscrição dele.
+                </p>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 subscription-data-table">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Referência</th>
+                            <th>Aluno</th>
+                            <th>Grupo</th>
+                            <th>Tipo</th>
+                            <th>Valor</th>
+                            <th>Validade da subscrição</th>
+                            <th class="text-end pe-4">Acção</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-if="pendingUnlocks.length === 0">
+                            <td colspan="7" class="text-center text-muted py-4">Sem pedidos de download pendentes.</td>
+                        </tr>
+                        <tr v-for="unlock in pendingUnlocks" :key="unlock.id">
+                            <td class="ps-4"><code class="reference-code">{{ unlock.reference }}</code></td>
+                            <td>
+                                <strong>{{ unlock.client?.name || "—" }}</strong>
+                                <small class="d-block text-muted">{{ unlock.client?.phone }}</small>
+                            </td>
+                            <td>{{ unlock.group_label }}</td>
+                            <td>{{ unlockScopeLabel(unlock.scope) }}</td>
+                            <td class="fw-bold">{{ formatMoney(unlock.amount) }}</td>
+                            <td>
+                                <span v-if="unlock.client?.subscription_expires_at">
+                                    {{ new Date(unlock.client.subscription_expires_at).toLocaleDateString("pt-MZ") }}
+                                </span>
+                                <span v-else class="text-danger">Sem subscrição activa</span>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex gap-2">
+                                    <button
+                                        class="btn btn-sm btn-success"
+                                        :disabled="reviewingUnlock === unlock.id"
+                                        @click="decideUnlock(unlock, 'approve')"
+                                    >
+                                        <span v-if="reviewingUnlock === unlock.id" class="spinner-border spinner-border-sm me-1"></span>
+                                        <i v-else class="bi bi-unlock me-1"></i>Validar
+                                    </button>
+                                    <button
+                                        class="btn btn-sm btn-outline-danger"
+                                        :disabled="reviewingUnlock === unlock.id"
+                                        @click="decideUnlock(unlock, 'reject')"
+                                    >Recusar</button>
+                                </div>
                             </td>
                         </tr>
                     </tbody>

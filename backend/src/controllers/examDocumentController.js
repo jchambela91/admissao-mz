@@ -1,6 +1,7 @@
 import fs from "fs";
 import ExamDocumentService   from "../services/examDocumentService.js";
 import panelAccessService    from "../services/panelAccessService.js";
+import DownloadUnlockService from "../services/downloadUnlockService.js";
 
 
 class ExamDocumentController {
@@ -179,6 +180,20 @@ class ExamDocumentController {
                 req.client.id,
                 "solved_exams"
             );
+
+            // O PDF também é um download pago: exige o desbloqueio do
+            // grupo (disciplina + universidade) a que o exame pertence.
+            const groupKey =
+                await DownloadUnlockService
+                    .groupKeyForExam(req.params.examId);
+
+            if (groupKey) {
+                await DownloadUnlockService.requireAccess(
+                    req.client.id,
+                    "solved_exams",
+                    groupKey
+                );
+            }
 
 
             const found =

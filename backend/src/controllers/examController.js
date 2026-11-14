@@ -2,6 +2,7 @@ import ExamService  from "../services/examService.js";
 import ExamDocumentService from "../services/examDocumentService.js";
 import SolvedExamService from "../services/solvedExamService.js";
 import panelAccessService from "../services/panelAccessService.js";
+import DownloadUnlockService from "../services/downloadUnlockService.js";
 import { validateAndPublishExam } from "../services/bulkUploadService.js";
 import ExamImportService from "../services/examImportService.js";
 
@@ -256,6 +257,34 @@ class ExamController {
                     success: false,
                     message: "Indique os exames a incluir no pacote."
                 });
+            }
+
+            /*
+             * A subscrição abre a página; cada grupo (disciplina +
+             * universidade) é pago à parte (185 MT) e só sai depois da
+             * validação do admin. A chave é calculada aqui a partir dos
+             * exames pedidos — nunca vem do browser.
+             */
+            const groupKeys = new Set();
+
+            for (const examId of examIds) {
+                const key = await DownloadUnlockService.groupKeyForExam(examId);
+
+                if (key) groupKeys.add(key);
+            }
+
+            // As miscelâneas (Perguntas frequentes) usam o mesmo
+            // pacote ZIP, mas com o desbloqueio de 35 MT.
+            const scope = String(req.query.scope || "solved_exams") === "frequent_questions"
+                ? "frequent_questions"
+                : "solved_exams";
+
+            for (const key of groupKeys) {
+                await DownloadUnlockService.requireAccess(
+                    req.client.id,
+                    scope,
+                    key
+                );
             }
 
             const bundle = await SolvedExamService.buildBundle(examIds);
