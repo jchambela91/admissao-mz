@@ -136,7 +136,8 @@ const POSTER_SLUGS = {
     // A prova escrita de Teatro e o Inquérito Sociolinguístico usam o
     // mesmo cartaz (o Inquérito é a prova usada nos cursos de Teatro).
     "prova escrita de teatro": "teatro",
-    "inquerito sociolinguistico": "teatro"
+    "inquerito sociolinguistico": "teatro",
+    "prova escrita de musica": "musica"
 };
 
 // Hífens contam como separador: "Inquérito-Sociolinguístico" tem de
