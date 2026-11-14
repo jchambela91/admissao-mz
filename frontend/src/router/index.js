@@ -291,6 +291,18 @@ const routes = [
     },
 
     {
+        path: "/client/assistente",
+        name: "ClientAssistant",
+        component: () =>
+            import("../views/client/ClientAssistant.vue"),
+
+        meta: {
+            requiresClientAuth: true,
+            requiresSubscription: true
+        }
+    },
+
+    {
         path: "/client/results",
         name: "ClientResults",
         component: () =>
@@ -393,6 +405,13 @@ const routes = [
                 path: "/promos",
                 name: "promos",
                 component: () => import("../views/Promos.vue"),
+                meta: { requiresAuth: true }
+            },
+
+            {
+                path: "/assistant",
+                name: "assistant-admin",
+                component: () => import("../views/AssistantAdmin.vue"),
                 meta: { requiresAuth: true }
             },
 

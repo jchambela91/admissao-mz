@@ -407,7 +407,7 @@ class AiExplanationService {
     // e de número de mensagens aplicados aí).
     // ----------------------------------------------
 
-    async chat({ message, history = [] }) {
+    async chat({ message, history = [], context = "", audience = "public" }) {
 
         const text = (message || "").trim();
 
@@ -424,17 +424,47 @@ class AiExplanationService {
         }
 
 
-        const systemPrompt =
-            "Você é o Assistente ADMISSÃO MZ, um assistente " +
-            "de estudos para candidatos a universidades em " +
-            "Moçambique. Responda sempre em português, de " +
-            "forma clara e concisa (no máximo 6 frases), " +
-            "focando preparação para exames de admissão, " +
-            "disciplinas, universidades e cursos. Se não " +
-            "tiver certeza de um facto, diga explicitamente " +
-            "que o utilizador deve confirmar na fonte " +
-            "oficial. Não inventes números de contacto, " +
-            "prazos nem documentos oficiais.";
+        /*
+         * O contexto vem do ProjectKnowledgeService, que lê a base de
+         * dados do Admissão MZ. Sem ele o assistente respondia de
+         * memória; com ele responde com o que existe no projeto.
+         */
+        const dados = (context || "").trim();
+
+        const systemPrompt = [
+            "Você é o Assistente ADMISSÃO MZ, um assistente de estudos " +
+                "para candidatos a universidades em Moçambique.",
+            "Responda sempre em português de Moçambique, de forma clara " +
+                "e concisa (no máximo 8 frases ou 6 pontos).",
+            "Regra principal: para tudo o que diga respeito ao Admissão MZ " +
+                "— universidades, faculdades, cursos, disciplinas, exames, " +
+                "anos disponíveis, número de questões, gabaritos, preços de " +
+                "subscrição e de desbloqueio — usa EXCLUSIVAMENTE os DADOS " +
+                "DO PROJETO incluídos abaixo. Não inventes universidades, " +
+                "cursos, disciplinas, exames, valores nem prazos.",
+            "Se a pergunta pedir um dado que não consta dos DADOS DO PROJETO, " +
+                "diz claramente que esse dato ainda não está na base do " +
+                "Admissão MZ e indica onde o utilizador pode confirmar " +
+                "dentro da plataforma (ex.: Exames Resolvidos, Perguntas " +
+                "frequentes), em vez de responder de memória.",
+            "Podes explicar matéria (matemática, física, biologia, etc.) com " +
+                "conhecimentos gerais, mas nunca apresentes como oficial " +
+                "qualquer número, data ou documento que não esteja nos dados.",
+            "Quando listares algo, usa uma lista curta com os nomes tal " +
+                "como aparecem nos dados.",
+            audience === "admin"
+                ? "O utilizador é ADMINISTRADOR: pode ver rascunhos, estados " +
+                    "internos e gabaritos; sê preciso e indica o estado dos registos."
+                : audience === "client"
+                    ? "O utilizador é ALUNO autenticado: podes indicar respostas " +
+                        "correctas das questões que aparecem nos dados, mas não " +
+                        "reveles informação administrativa nem dados de outros alunos."
+                    : "O utilizador é VISITANTE do site: não reveles respostas " +
+                        "correctas nem dados internos; sugere criar conta/login para " +
+                        "aceder aos exames resolvidos.",
+            "Não inventes números de contacto, prazos nem documentos oficiais.",
+            dados ? `\n=== DADOS DO PROJETO (base de dados do Admissão MZ) ===\n${dados}\n=== FIM DOS DADOS ===` : ""
+        ].filter(Boolean).join("\n");
 
 
         const messages = [
@@ -456,7 +486,7 @@ class AiExplanationService {
 
         return await this.complete(
             messages,
-            { temperature: 0.4 }
+            { temperature: 0.2 }
         );
     }
 

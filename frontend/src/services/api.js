@@ -40,6 +40,7 @@ const isClientApiRoute = (url, method) => {
         "/exams/subject",
         "/exams/solved",
         "/subscriptions/me",
+        "/assistant/chat/client",
         "/panels/me",
         "/cv/me",
         "/scholarships/me"

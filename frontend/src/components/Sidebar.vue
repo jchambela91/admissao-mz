@@ -85,6 +85,11 @@ import logoAdmissao from "../assets/logo-admissao.jpeg";
     <i class="bi bi-journal-text me-2"></i>
     Materiais de estudo
 </router-link>
+
+  <router-link to="/assistant" class="nav-link text-white">
+    <i class="bi bi-stars me-2"></i>
+    Assistente IA
+</router-link>
 </li>
          
 
