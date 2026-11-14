@@ -131,15 +131,22 @@ const POSTER_SLUGS = {
     portugues: "portugues",
     ingles: "ingles",
     filosofia: "filosofia",
-    frances: "frances"
+    frances: "frances",
+
+    // A prova escrita de Teatro e o Inquérito Sociolinguístico usam o
+    // mesmo cartaz (o Inquérito é a prova usada nos cursos de Teatro).
+    "prova escrita de teatro": "teatro",
+    "inquerito sociolinguistico": "teatro"
 };
 
+// Hífens contam como separador: "Inquérito-Sociolinguístico" tem de
+// produzir "inquerito sociolinguistico" e não "inqueritosociolinguistico".
 const normalizeKey = (value) =>
     String(value || "")
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase()
-        .replace(/[^a-z\s]/g, "")
+        .replace(/[^a-z]+/g, " ")
         .trim();
 
 const posterFor = (group) => {
@@ -152,7 +159,7 @@ const posterFor = (group) => {
 
     if (!code) return "";
 
-    const slug = POSTER_SLUGS[normalizeKey(group.discipline)];
+    const slug = POSTER_SLUGS[normalizeKey(baseDiscipline(group.discipline))];
 
     return slug ? `/publicidade/${code}-${slug}.jpg` : "";
 };
