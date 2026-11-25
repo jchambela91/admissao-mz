@@ -152,6 +152,13 @@ import logoAdmissao from "../assets/logo-admissao.jpeg";
             </li>
 
             <li class="nav-item">
+                <router-link to="/uploadExcel" class="nav-link text-white">
+                    <i class="bi bi-file-earmark-excel me-2"></i>
+                    Exames por Excel
+                </router-link>
+            </li>
+
+            <li class="nav-item">
                 <router-link to="/editais" class="nav-link text-white">
                     <i class="bi bi-file-earmark-pdf me-2"></i>
                     Editais

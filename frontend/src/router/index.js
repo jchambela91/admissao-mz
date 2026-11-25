@@ -36,6 +36,7 @@ import Subject from "../views/Subject.vue";
 import CourseSubjects from "../views/CourseSubjects.vue";
 import UploadPDF from "../views/UploadPDF.vue";
 import UploadBulk from "../views/UploadBulk.vue";
+import UploadExcel from "../views/UploadExcel.vue";
 import Topics from "../views/Topics.vue";
 import Questions from "../views/Questions.vue";
 import StudyMaterials from "../views/StudyMaterials.vue";
@@ -477,6 +478,14 @@ const routes = [
                 path: "/uploadBulk",
                 name: "uploadBulk",
                 component: UploadBulk,
+                meta: { requiresAuth: true }
+            },
+
+            // EXAMES POR EXCEL (título + questões + alíneas + respostas)
+            {
+                path: "/uploadExcel",
+                name: "UploadExcel",
+                component: UploadExcel,
                 meta: { requiresAuth: true }
             },
 

@@ -5,9 +5,64 @@ import ExamDocumentController from "../controllers/examDocumentController.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import roleMiddleware from "../middleware/roleMiddleware.js";
 import examUpload from "../config/examUpload.js";
+import examExcelUpload from "../config/examExcelUpload.js";
+import ExamExcelController from "../controllers/examExcelController.js";
 import clientAuthMiddleware   from "../middleware/clientAuthMiddleware.js";
 
 const router =  express.Router();
+
+
+// ======================================================
+// EXCEL COM TODOS OS EXAMES (ADMIN)
+// Um .xlsx com título, questões, alíneas A–E e
+// respostas; a importação divide tudo pelas tabelas
+// exams / questions / question_options / exam_questions.
+// ======================================================
+
+const receiveExcel = (req, res, next) => {
+
+    examExcelUpload.single("file")(req, res, (error) => {
+
+        if (!error) {
+            return next();
+        }
+
+        const status =
+            error.code === "LIMIT_FILE_SIZE"
+                ? 413
+                : 400;
+
+        const message =
+            error.code === "LIMIT_FILE_SIZE"
+                ? "O ficheiro Excel deve ter no máximo 15 MB."
+                : error.message ||
+                  "Não foi possível receber o ficheiro Excel.";
+
+        return res.status(status).json({
+            success: false,
+            message
+        });
+
+    });
+
+};
+
+
+router.get(
+    "/import-excel/template",
+    authMiddleware,
+    roleMiddleware(1),
+    ExamExcelController.template.bind(ExamExcelController)
+);
+
+
+router.post(
+    "/import-excel",
+    authMiddleware,
+    roleMiddleware(1),
+    receiveExcel,
+    ExamExcelController.importExcel.bind(ExamExcelController)
+);
 
 // ======================================================
 // DOCUMENTO DO EXAME (ENUNCIADO) — ALUNO
@@ -134,9 +189,6 @@ router.get(
     authMiddleware,
     ExamController.index.bind(ExamController)
 );
-
-
-
 
 
 router.get(
