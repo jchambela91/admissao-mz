@@ -1,37 +1,21 @@
-// Dump do PDF de um documento de exame para inspeção.
-//
-//   node scripts/dump_exam_text.mjs <examId>
-//
-import fs from "fs";
 import "dotenv/config";
-import {
-    sequelize,
-    ExamDocument
-} from "../src/models/index.js";
-import Pdf from "../src/services/pdfExtractionService.js";
+import { sequelize } from "../src/models/index.js";
+import PdfExtractionService from "../src/services/pdfExtractionService.js";
 
-const examId = parseInt(process.argv[2], 10);
-
-const doc = await ExamDocument.findOne({
-    where: { exam_id: examId }
-});
-
-if (!doc) {
-    console.log("documento não encontrado");
-    process.exit(1);
-}
-
-const { text } = await Pdf.readPdf(doc.file_path);
-
-const lines = text
-    .split("\n")
-    .map(l => l.trim())
-    .filter(Boolean);
-
-const out = `${process.env.TEMP || "/tmp"}/exam${examId}.txt`;
-fs.writeFileSync(
-    out,
-    lines.map((l, i) => `${i}\t${l}`).join("\n")
+const id = Number(process.argv[2]);
+const [docs] = await sequelize.query(
+  `SELECT id, document_type, file_path, original_name FROM exam_documents WHERE exam_id = ?`,
+  { replacements: [id] }
 );
-console.log(out, lines.length);
-await sequelize.close();
+for (const d of docs) {
+  const abs = d.file_path?.startsWith("src/") ? d.file_path : `src/uploads/exams/${d.file_path || d.original_name}`;
+  console.log(`\n===== ${d.document_type} ${abs}`);
+  try {
+    const { text, pages } = await PdfExtractionService.readPdf(abs);
+    console.log(`pages=${pages} chars=${text.length}`);
+    console.log(text.slice(0, 4000));
+  } catch (e) {
+    console.log("ERRO:", e.message);
+  }
+}
+process.exit(0);

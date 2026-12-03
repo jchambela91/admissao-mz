@@ -134,33 +134,49 @@ class SolvedExamService {
         const entries = [];
         const usedNames = new Set();
 
+        // Cada exame entra no ZIP com o enunciado e o caderno de
+        // respostas (quando existem), agrupados pela disciplina,
+        // universidade e todos os anos do cartão.
         for (const exam of exams) {
-            const found = await ExamDocumentService.findAnswerKeyDocument(exam.id);
-
-            if (!found) continue;
-
-            let data;
-
-            try {
-                data = await fs.promises.readFile(found.absolutePath);
-            } catch {
-                continue;
-            }
-
             const title = slugify(exam.title);
             const base = String(title).includes(String(exam.year || ""))
                 ? title
                 : `${title}-${exam.year || exam.id}`;
-            let name = `${base}.pdf`;
-            let suffix = 2;
 
-            while (usedNames.has(name)) {
-                name = `${base}-${suffix}.pdf`;
-                suffix += 1;
+            const files = [
+                {
+                    suffix: "enunciado",
+                    found: await ExamDocumentService.findExamDocument(exam.id)
+                },
+                {
+                    suffix: "respostas",
+                    found: await ExamDocumentService.findAnswerKeyDocument(exam.id)
+                }
+            ];
+
+            for (const file of files) {
+                if (!file.found) continue;
+
+                let data;
+
+                try {
+                    data = await fs.promises.readFile(file.found.absolutePath);
+                } catch {
+                    continue;
+                }
+
+                const stem = `${base}-${file.suffix}`;
+                let name = `${stem}.pdf`;
+                let attempt = 2;
+
+                while (usedNames.has(name)) {
+                    name = `${stem}-${attempt}.pdf`;
+                    attempt += 1;
+                }
+
+                usedNames.add(name);
+                entries.push({ name, data });
             }
-
-            usedNames.add(name);
-            entries.push({ name, data });
         }
 
         if (!entries.length) {

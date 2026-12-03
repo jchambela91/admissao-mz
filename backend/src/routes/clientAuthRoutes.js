@@ -7,8 +7,10 @@ import clientAuthMiddleware from "../middleware/clientAuthMiddleware.js";
 const router = express.Router();
 
 
-// Cadastro público
+// Cadastro público (envia código por email ou SMS)
 router.post("/register",clientAuthController.register);
+router.post("/register/verify",clientAuthController.verifyRegistration.bind(clientAuthController));
+router.post("/register/resend",clientAuthController.resendRegistration.bind(clientAuthController));
 
 // Login público (email/telemóvel + password)
 router.post("/login",clientAuthController.login);

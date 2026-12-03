@@ -22,6 +22,13 @@ const ClientLoginCode = sequelize.define("ClientLoginCode", {
         allowNull: false
     },
 
+    // Canal por onde o código foi entregue: SMS ou email.
+    channel: {
+        type: DataTypes.ENUM("sms", "email"),
+        allowNull: false,
+        defaultValue: "sms"
+    },
+
     code_hash: {
         type: DataTypes.STRING(128),
         allowNull: false

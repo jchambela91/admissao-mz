@@ -1,34 +1,11 @@
 import crypto from "node:crypto";
 import { Client, ClientLoginCode } from "../models/index.js";
 import clientAuthService from "./clientAuthService.js";
+import smsService, { normalizePhone, displayPhone, greetingName } from "./smsService.js";
 
 const CODE_TTL_SECONDS = 5 * 60;
 const RESEND_COOLDOWN_SECONDS = 30;
 const MAX_ATTEMPTS = 5;
-
-const simulated = () =>
-    String(process.env.CLIENT_OTP_SIMULATED ?? "true").toLowerCase() !== "false";
-
-const normalizePhone = (value) => {
-    const digits = String(value || "").replace(/\D/g, "");
-    const national = digits.startsWith("258")
-        ? digits.slice(3)
-        : digits.startsWith("0")
-            ? digits.slice(1)
-            : digits;
-
-    if (!/^8[2-7]\d{7}$/.test(national)) {
-        throw Object.assign(
-            new Error("Introduza um número de telemóvel moçambicano válido, com 9 dígitos."),
-            { status: 400 }
-        );
-    }
-
-    return national;
-};
-
-const displayPhone = (national) =>
-    `+258 ${national.slice(0, 2)} ${national.slice(2, 5)} ${national.slice(5)}`;
 
 const hashCode = (clientId, code) =>
     crypto
@@ -66,44 +43,15 @@ const findClient = async (identifier) => {
  * devolve o código à aplicação para os testes; com CLIENT_OTP_SIMULATED=false
  * é obrigatório configurar SMS_WEBHOOK_URL.
  */
-const sendSms = async (phone, code) => {
-    if (simulated()) {
-        console.log(`[OTP simulado] ${displayPhone(phone)} -> ${code}`);
-        return { simulated: true };
-    }
+// SMS pelo gateway BulkSMS Moçambique (ver smsService). Em modo
+// simulado o código é devolvido à aplicação para testes.
+const sendSms = async (phone, code, name = "") => {
+    const delivery = await smsService.send(
+        phone,
+        `Ola ${greetingName(name)}, o seu codigo de entrada e ${code}. Valido por 5 minutos.`
+    );
 
-    const url = (process.env.SMS_WEBHOOK_URL || "").trim();
-
-    if (!url) {
-        throw Object.assign(
-            new Error("O envio de SMS ainda não está configurado. Contacte o suporte."),
-            { status: 503 }
-        );
-    }
-
-    const response = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...(process.env.SMS_WEBHOOK_TOKEN
-                ? { Authorization: `Bearer ${process.env.SMS_WEBHOOK_TOKEN}` }
-                : {})
-        },
-        body: JSON.stringify({
-            to: `258${phone}`,
-            message: `ADMISSAO MZ: o seu codigo de entrada e ${code}. Valido por 5 minutos.`,
-            code
-        })
-    });
-
-    if (!response.ok) {
-        throw Object.assign(
-            new Error("Não foi possível enviar o SMS de confirmação. Tente novamente."),
-            { status: 502 }
-        );
-    }
-
-    return { simulated: false };
+    return { simulated: Boolean(delivery.simulated) };
 };
 
 class ClientOtpService {
@@ -151,7 +99,7 @@ class ClientOtpService {
             expires_at: expiresAt
         });
 
-        const delivery = await sendSms(phone, code);
+        const delivery = await sendSms(phone, code, client.name);
 
         return {
             success: true,

@@ -1,26 +1,71 @@
 import clientAuthService from "../services/clientAuthService.js";
 import clientOtpService from "../services/clientOtpService.js";
+import clientRegistrationService from "../services/clientRegistrationService.js";
 
 class ClientAuthController {
 
+    // Cadastro em dois passos: cria a conta pendente e envia o
+    // código pelo canal escolhido (email ou SMS).
     async register(req, res) {
 
         try {
 
-            const client = await clientAuthService.register(
-                req.body
+            const result = await clientRegistrationService.request(
+                req.body || {}
             );
 
-            return res.status(201).json({
-                message: "Conta criada com sucesso.",
-                client
-            });
+            return res.status(201).json(result);
 
         } catch (error) {
 
             console.error(error);
 
-            return res.status(400).json({
+            return res.status(error.status || 400).json({
+                message: error.message
+            });
+        }
+    }
+
+
+    async verifyRegistration(req, res) {
+
+        try {
+
+            const result = await clientRegistrationService.verify(
+                req.body?.identifier || req.body?.email || req.body?.phone,
+                req.body?.code,
+                req.body?.referral || ""
+            );
+
+            return res.status(200).json(result);
+
+        } catch (error) {
+
+            console.error(error);
+
+            return res.status(error.status || 400).json({
+                message: error.message
+            });
+        }
+    }
+
+
+    async resendRegistration(req, res) {
+
+        try {
+
+            const result = await clientRegistrationService.resend(
+                req.body?.identifier || req.body?.email || req.body?.phone,
+                req.body?.channel
+            );
+
+            return res.status(200).json(result);
+
+        } catch (error) {
+
+            console.error(error);
+
+            return res.status(error.status || 400).json({
                 message: error.message
             });
         }

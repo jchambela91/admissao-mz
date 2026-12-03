@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { Client } from "../models/index.js";
+import { Client, ClientLoginCode } from "../models/index.js";
 import recommendationService from "./recommendationService.js";
 
 class ClientAuthService {
@@ -102,6 +102,19 @@ class ClientAuthService {
         }
 
         if (client.status !== "active") {
+
+            // Cadastro à espera do código de confirmação?
+            const pending = await ClientLoginCode.findOne({
+                where: { client_id: client.id, consumed_at: null },
+                order: [["id", "DESC"]]
+            });
+
+            if (pending) {
+                throw new Error(
+                    "Confirme o seu cadastro com o código enviado por email ou SMS."
+                );
+            }
+
             throw new Error(
                 "A sua conta está desativada. Contacte o administrador."
             );
