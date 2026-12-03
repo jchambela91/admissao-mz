@@ -45,3 +45,9 @@ backend/.bulk-test-input/
 backend/_test_*.mjs
 backend/_test_*.json
 backend/_test-material.pdf
+
+# =====================================================
+# ACESSO SSH (chaves e credenciais — NUNCA commitar)
+# =====================================================
+.ssh/
+.vps-access*

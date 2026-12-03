@@ -36,6 +36,99 @@ const unlockNotice = ref("");
 
 const UNLOCK_PRICE = 185;
 
+// =====================================================
+// EXAMES FREQUENTES (35 MT)
+//
+// A colecção da pasta de exames frequentes é vendida
+// como um único ZIP, com o mesmo circuito de validação
+// manual do administrador.
+// =====================================================
+
+const frequentPacks = ref([]);
+const frequentUnlock = ref(null);
+const frequentBusy = ref(null);
+const frequentError = ref("");
+
+const FREQUENT_PRICE = 35;
+
+const frequentAccessFor = (pack) =>
+    unlockAccess.value.find(
+        (item) => item.scope === "frequent_questions" && item.group_key === pack.key
+    ) || null;
+
+const frequentPendingFor = (pack) =>
+    unlocks.value.find(
+        (item) =>
+            item.scope === "frequent_questions" &&
+            item.group_key === pack.key &&
+            item.status === "pending"
+    ) || null;
+
+const openFrequentUnlock = (pack) => {
+    frequentUnlock.value = frequentUnlock.value === pack.key ? null : pack.key;
+    frequentError.value = "";
+
+    if (!unlockPhone.value) {
+        const digits = String(authStore.client?.phone || "").replace(/\D/g, "");
+        unlockPhone.value = digits.startsWith("258") ? digits.slice(3) : digits;
+    }
+};
+
+const requestFrequent = async (pack) => {
+    unlockBusy.value = true;
+    frequentError.value = "";
+
+    try {
+        const response = await api.post("/download-unlocks", {
+            scope: "frequent_questions",
+            group_key: pack.key,
+            group_label: pack.label,
+            provider: unlockProvider.value,
+            phone: unlockPhone.value
+        });
+
+        unlockNotice.value = response.data?.message || "Pedido registado.";
+        frequentUnlock.value = null;
+        await load(true);
+    } catch (err) {
+        frequentError.value =
+            err.response?.data?.message || "Não foi possível registar o pedido.";
+    } finally {
+        unlockBusy.value = false;
+    }
+};
+
+const downloadFrequent = async (pack) => {
+    frequentBusy.value = pack.key;
+    frequentError.value = "";
+
+    try {
+        const response = await api.get(pack.download_url, {
+            responseType: "blob"
+        });
+
+        const url = URL.createObjectURL(
+            new Blob([response.data], { type: "application/zip" })
+        );
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${pack.key}.zip`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) {
+        frequentError.value =
+            err.response?.status === 403
+                ? "Este pacote ainda não está desbloqueado."
+                : "Não foi possível preparar o pacote.";
+    } finally {
+        frequentBusy.value = null;
+    }
+};
+
 const unlockFor = (group) =>
     unlockAccess.value.find((item) => item.group_key === group.key) || null;
 
@@ -93,6 +186,25 @@ const sendUnlockRequest = async (group) => {
 
 // Universidades com exames resolvidos (UEM, UP, ...) para os
 // botões transparentes de filtro.
+// Ordem pedida para os botões de filtro: UEM, UP, ISCISA,
+// ACADEMIA MILITAR e ES. Qualquer outra universidade fica no
+// fim, por ordem alfabética.
+const UNIVERSITY_ORDER = ["uem", "up", "iscisa", "academia militar", "es"];
+
+const normalizeUniversity = (value) =>
+    String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+
+const universityRank = (university) => {
+    const names = [university.name, university.fullName].map(normalizeUniversity);
+    const index = UNIVERSITY_ORDER.findIndex((key) => names.includes(key));
+
+    return index === -1 ? UNIVERSITY_ORDER.length : index;
+};
+
 const universities = computed(() => {
     const map = new Map();
 
@@ -113,7 +225,11 @@ const universities = computed(() => {
         map.set(id, entry);
     }
 
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    return [...map.values()].sort(
+        (a, b) =>
+            universityRank(a) - universityRank(b) ||
+            a.name.localeCompare(b.name, "pt")
+    );
 });
 
 /*
@@ -132,6 +248,8 @@ const POSTER_SLUGS = {
     ingles: "ingles",
     filosofia: "filosofia",
     frances: "frances",
+    desenho: "desenho",
+    anestesia: "anestesia",
 
     // A prova escrita de Teatro e o Inquérito Sociolinguístico usam o
     // mesmo cartaz (o Inquérito é a prova usada nos cursos de Teatro).
@@ -150,19 +268,28 @@ const normalizeKey = (value) =>
         .replace(/[^a-z]+/g, " ")
         .trim();
 
+// Cada cartaz é publicado por instituição + disciplina
+// (public/publicidade/<code>-<disciplina>.jpg). Sem cartaz,
+// o cartão aparece só com o texto.
+const POSTER_UNIVERSITIES = [
+    [/\buem\b/i, "uem"],
+    [/\bacademia militar\b/i, "academia-militar"],
+    [/\biscisa\b/i, "iscisa"],
+    [/\bes\b/i, "es"],
+    [/\bup\b/i, "up"]
+];
+
 const posterFor = (group) => {
     const university = `${group.shortName || ""} ${group.universityName || ""}`;
-    const code = /\buem\b/i.test(university)
-        ? "uem"
-        : /\bup\b/i.test(university)
-            ? "up"
-            : "";
+    const match = POSTER_UNIVERSITIES.find(([pattern]) =>
+        pattern.test(university)
+    );
 
-    if (!code) return "";
+    if (!match) return "";
 
     const slug = POSTER_SLUGS[normalizeKey(baseDiscipline(group.discipline))];
 
-    return slug ? `/publicidade/${code}-${slug}.jpg` : "";
+    return slug ? `/publicidade/${match[1]}-${slug}.jpg` : "";
 };
 
 // Uma combinação universidade + disciplina pode ainda não ter cartaz
@@ -343,11 +470,14 @@ const load = async (silent = false) => {
     error.value = "";
 
     try {
-        const [panelsResponse, examsResponse, unlocksResponse] = await Promise.all([
+        const [panelsResponse, examsResponse, unlocksResponse, frequentResponse] = await Promise.all([
             api.get("/panels/me"),
             api.get("/exams/solved"),
-            api.get("/download-unlocks/my").catch(() => ({ data: { unlocks: [], access: [] } }))
+            api.get("/download-unlocks/my").catch(() => ({ data: { unlocks: [], access: [] } })),
+            api.get("/frequent-packs").catch(() => ({ data: { packs: [] } }))
         ]);
+
+        frequentPacks.value = frequentResponse.data?.packs || [];
 
         unlocks.value = unlocksResponse.data?.unlocks || [];
         unlockAccess.value = unlocksResponse.data?.access || [];
@@ -895,7 +1025,7 @@ onBeforeUnmount(clearPaymentTimers);
                                         <small>
                                             <span><i class="bi bi-buildings"></i>{{ group.universityName }}</span>
                                             <span v-if="group.yearsLabel"><i class="bi bi-calendar3"></i>{{ group.yearsLabel }}</span>
-                                            <span><i class="bi bi-journal-text"></i>{{ group.exams.length }} {{ group.exams.length === 1 ? "exame" : "exames" }} · {{ group.answers }} respostas</span>
+                                            <span><i class="bi bi-journal-text"></i>Exames Resolvidos perguntas e respostas</span>
                                         </small>
                                     </div>
 
@@ -968,6 +1098,124 @@ onBeforeUnmount(clearPaymentTimers);
                                         </button>
                                     </div>
                                     <small v-if="unlockError" class="text-danger">{{ unlockError }}</small>
+                                </div>
+                            </article>
+                        </div>
+                    </section>
+
+                    <!-- ============================ -->
+                    <!-- EXAMES SIMULADOS (35 MT)      -->
+                    <!-- ============================ -->
+                    <section v-if="frequentPacks.length" class="catalogue frequent-catalogue">
+                        <div class="catalogue-head">
+                            <div>
+                                <span>EXAMES SIMULADOS</span>
+                                <h2>Exames simulados</h2>
+                            </div>
+                            <span class="count-badge">{{ frequentPacks.length }}</span>
+                        </div>
+
+                        <div v-if="frequentError" class="alert alert-danger py-2 small">
+                            {{ frequentError }}
+                        </div>
+
+                        <div class="discipline-grid">
+                            <article
+                                v-for="pack in frequentPacks"
+                                :key="pack.key"
+                                class="discipline-card"
+                                :class="{ locked: !frequentAccessFor(pack) }"
+                            >
+                                <img
+                                    class="discipline-poster"
+                                    src="/publicidade/simulados.jpg"
+                                    alt="Exames simulados Admissão MZ"
+                                    loading="lazy"
+                                    @error="hidePoster"
+                                >
+                                <header class="discipline-head">
+                                    <div class="discipline-title">
+                                        <h3>{{ pack.label }}</h3>
+                                        <small>
+                                            <span>
+                                                <i class="bi bi-file-earmark-zip"></i>
+                                                {{ pack.files_count }} ficheiros · ZIP
+                                            </span>
+                                            <span>
+                                                <i class="bi bi-tag"></i>
+                                                {{ FREQUENT_PRICE }} MT
+                                            </span>
+                                        </small>
+                                    </div>
+
+                                    <button
+                                        v-if="frequentAccessFor(pack)"
+                                        type="button"
+                                        class="bundle-action"
+                                        :disabled="frequentBusy === pack.key"
+                                        @click="downloadFrequent(pack)"
+                                    >
+                                        <span v-if="frequentBusy === pack.key" class="spinner-border spinner-border-sm me-2"></span>
+                                        <i v-else class="bi bi-download me-2"></i>
+                                        {{ frequentBusy === pack.key ? "A preparar..." : "Descarregar ZIP" }}
+                                    </button>
+
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="unlock-action"
+                                        :disabled="Boolean(frequentPendingFor(pack))"
+                                        @click="openFrequentUnlock(pack)"
+                                    >
+                                        <i class="bi bi-unlock me-2"></i>
+                                        {{ frequentPendingFor(pack)
+                                            ? "Aguarda validação"
+                                            : `Desbloquear ${FREQUENT_PRICE} MT` }}
+                                    </button>
+                                </header>
+
+                                <p class="frequent-description">{{ pack.description }}</p>
+
+                                <p v-if="frequentAccessFor(pack)" class="unlock-note">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    Desbloqueado. Pode descarregar o ZIP completo.
+                                </p>
+
+                                <p v-else-if="frequentPendingFor(pack)" class="unlock-note pending">
+                                    <i class="bi bi-hourglass-split"></i>
+                                    Pedido {{ frequentPendingFor(pack).reference }} ·
+                                    {{ frequentPendingFor(pack).amount }} MT.
+                                    Aguarda validação do administrador.
+                                </p>
+
+                                <div v-if="frequentUnlock === pack.key" class="unlock-form">
+                                    <p>
+                                        Pagamento único de <strong>{{ FREQUENT_PRICE }} MT</strong> para desbloquear
+                                        <strong>{{ pack.label }}</strong>. Depois da validação do admin, o download
+                                        fica aberto até ao fim da sua subscrição.
+                                    </p>
+                                    <div class="unlock-fields">
+                                        <select v-model="unlockProvider" class="form-select form-select-sm">
+                                            <option value="mpesa">M-Pesa</option>
+                                            <option value="emola">e-Mola</option>
+                                        </select>
+                                        <input
+                                            v-model="unlockPhone"
+                                            type="tel"
+                                            class="form-control form-control-sm"
+                                            placeholder="Número de telemóvel"
+                                            inputmode="numeric"
+                                        >
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-primary"
+                                            :disabled="unlockBusy"
+                                            @click="requestFrequent(pack)"
+                                        >
+                                            <span v-if="unlockBusy" class="spinner-border spinner-border-sm me-2"></span>
+                                            Pedir desbloqueio
+                                        </button>
+                                    </div>
                                 </div>
                             </article>
                         </div>
@@ -1109,20 +1357,18 @@ onBeforeUnmount(clearPaymentTimers);
 .unlock-fields input { max-width: 180px; }
 
 /*
- * O cartaz é vertical (900x1120). Mostrar só uma faixa do topo
- * deixava visível apenas o cabeçalho "2027: o teu ano na
- * faculdade". Este enquadramento corta o cabeçalho e o texto
- * do título, mantendo o aluno a resolver o exame com os livros
- * e a faixa do preço (185 MT).
+ * O cartaz é vertical (900x1125). O recorte horizontal anterior
+ * escondia a cara do aluno e parte da oferta. Agora a imagem é
+ * menor e aparece inteira (contain), para se verem o aluno e
+ * toda a informação da publicidade.
  */
 .discipline-poster {
     display: block;
     width: 100%;
-    height: auto;
-    aspect-ratio: 900 / 505;
-    max-height: 240px;
-    object-fit: cover;
-    object-position: center 68%;
+    height: clamp(200px, 19vw, 260px);
+    object-fit: contain;
+    object-position: center;
+    background: #eef5f9;
     border-bottom: 1px solid #eef4f8;
 }
 
@@ -1142,6 +1388,8 @@ onBeforeUnmount(clearPaymentTimers);
 .university-chip:hover { border-color: #2d607e; background: rgba(45, 96, 126, .06); }
 .university-chip.active { border-color: #2d607e; background: rgba(45, 96, 126, .12); color: #173653; }
 
+.frequent-catalogue { margin-top: 18px; }
+.frequent-description { margin: 0; padding: 0 16px 12px; font-size: .78rem; line-height: 1.55; color: #5a7285; }
 .discipline-card { display: flex; flex-direction: column; border: 1px solid #e6edf2; border-radius: 14px; background: #fff; overflow: hidden; transition: .18s ease; }
 .discipline-card:hover { border-color: #cfe2ec; box-shadow: 0 12px 26px rgba(23,54,83,.07); }
 

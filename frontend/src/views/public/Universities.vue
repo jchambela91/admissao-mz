@@ -46,9 +46,49 @@ const goAfterAuth = () => { authOpen.value = false; router.push({ name: "ClientD
 |--------------------------------------------------------------------------
 */
 
+/*
+|--------------------------------------------------------------------------
+| ORDEM E LOGOTIPOS OFICIAIS
+|--------------------------------------------------------------------------
+| A listagem segue a ordem pedida pela equipa: UEM, UP, Unilicungo,
+| Unilúrio, Unipúnguè, Unizambeze, Unirovuma, UJC, ISCAM, ISCISA,
+| ACIPOL, Academia Militar e Escola Náutica. Os ficheiros vivem em
+| public/logos-universidades.
+*/
+
+const UNIVERSITY_ORDER = [
+    { pattern: /\buem\b|eduardo\s*m?ondlane/i, logo: "/logos-universidades/uem.png" },
+    { pattern: /\bup\b|pedag[oó]gica/i, logo: "/logos-universidades/up.png" },
+    { pattern: /unilicungo|licungo/i, logo: "/logos-universidades/unilicungo.png" },
+    { pattern: /unil[uú]rio|l[uú]rio/i, logo: "/logos-universidades/unilurio.jpg" },
+    { pattern: /unip[uú]ngu[eè]|p[uú]ngu[eè]/i, logo: "/logos-universidades/unipungue.jpg" },
+    { pattern: /unizambeze|zambeze/i, logo: "/logos-universidades/unizambeze.jpg" },
+    { pattern: /unirovuma|rovuma/i, logo: "/logos-universidades/unirovuma.png" },
+    { pattern: /\bujc\b|joaquim\s*chissano/i, logo: "/logos-universidades/ujc.png" },
+    { pattern: /\biscam\b/i, logo: "/logos-universidades/iscam.jpg" },
+    { pattern: /\biscisa\b|ci[eê]ncias\s+de\s+sa[uú]de/i, logo: "/logos-universidades/iscisa.jpg" },
+    { pattern: /\bacipol\b/i, logo: "/logos-universidades/acipol.jpg" },
+    { pattern: /academia\s*militar/i, logo: "/logos-universidades/academia-militar.jpg" },
+    { pattern: /n[aá]utica/i, logo: "/logos-universidades/escola-nautica.png" },
+    { pattern: /\bcfjj\b|jur[ií]dica/i, logo: "/logos-universidades/cfjj.png" }
+];
+
+const universityEntry = (university) =>
+    UNIVERSITY_ORDER.find((entry) =>
+        entry.pattern.test(
+            `${university?.short_name || ""} ${university?.name || ""} ${university?.slug || ""}`
+        )
+    ) || null;
+
+const universityOrder = (university) => {
+    const index = UNIVERSITY_ORDER.indexOf(universityEntry(university));
+
+    return index === -1 ? UNIVERSITY_ORDER.length : index;
+};
+
 const filteredUniversities = computed(() => {
     const term = search.value.trim().toLowerCase();
-    return universities.value.filter((university) => {
+    return [...universities.value].filter((university) => {
         const matchesSearch = !term || (
             university.name?.toLowerCase().includes(term) ||
             university.short_name?.toLowerCase().includes(term) ||
@@ -61,7 +101,10 @@ const filteredUniversities = computed(() => {
             (selectedFilter.value === "website" && Boolean(university.website));
 
         return matchesSearch && matchesFilter;
-    });
+    }).sort((a, b) =>
+        universityOrder(a) - universityOrder(b) ||
+        String(a.name || "").localeCompare(String(b.name || ""), "pt")
+    );
 });
 
 /*
@@ -137,7 +180,11 @@ const editalUrl = (edital) => {
 */
 
 const getUniversityLogo = (university) => {
-    return resolveUploadUrl(university?.logo);
+    const entry = universityEntry(university);
+
+    // Logotipo oficial da pasta local; a base de dados serve de
+    // alternativa para instituições fora da lista.
+    return entry?.logo || resolveUploadUrl(university?.logo);
 };
 
 /*

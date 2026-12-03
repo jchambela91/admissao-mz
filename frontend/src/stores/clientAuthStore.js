@@ -82,11 +82,47 @@ export const useClientAuthStore = defineStore("clientAuth", () => {
     // REGISTAR
     // =====================================================
 
+    // Cria a conta pendente e envia o código de confirmação
+    // pelo canal escolhido ("email" ou "sms").
     const register = async (formData) => {
 
         loading.value = true;
         try {
             const response = await api.post("/client-auth/register",formData);
+            return response.data;
+        } finally {
+            loading.value = false;
+        }
+    };
+
+    const verifyRegistration = async ({ identifier, code, referral }) => {
+
+        loading.value = true;
+        try {
+            const response = await api.post("/client-auth/register/verify", {
+                identifier,
+                code,
+                referral
+            });
+
+            saveSession(response.data);
+            startInactivityTimer();
+
+            return response.data;
+        } finally {
+            loading.value = false;
+        }
+    };
+
+    const resendRegistration = async ({ identifier, channel }) => {
+
+        loading.value = true;
+        try {
+            const response = await api.post("/client-auth/register/resend", {
+                identifier,
+                channel
+            });
+
             return response.data;
         } finally {
             loading.value = false;
@@ -192,7 +228,8 @@ export const useClientAuthStore = defineStore("clientAuth", () => {
         }
     );
 
-    return {token,client,loading,isAuthenticated,register,login,requestOtp,verifyOtp,getMe,
+    return {token,client,loading,isAuthenticated,register,verifyRegistration,resendRegistration,
+        login,requestOtp,verifyOtp,getMe,
         logout,startInactivityTimer,stopInactivityTimer
     };
 

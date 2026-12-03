@@ -140,7 +140,7 @@ import logoAdmissao from "../../assets/logo-admissao.jpeg";
                         <i class="bi bi-telephone-fill"></i>
 
                         <span>
-                            +258 880937092-844182888
+                            +258 880937092-842783801
                         </span>
 
                     </div>

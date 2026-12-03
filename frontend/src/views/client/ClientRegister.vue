@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useClientAuthStore } from "../../stores/clientAuthStore.js";
 import api from "../../services/api.js";
@@ -15,21 +15,85 @@ const success = ref("");
 const inviteToken = ref("");
 const referralNotice = ref("");
 
-const form = reactive({
+// "form" -> preencher dados; "code" -> confirmar o código.
+const step = ref("form");
 
+// Canal por onde o aluno quer receber o código (SMS por omissão).
+const channel = ref("sms");
+
+const pending = ref(null);
+const code = ref("");
+const resendLeft = ref(0);
+
+// Validade do código: 10 minutos. Depois disso o código é
+// cancelado e só um novo pedido permite confirmar a conta.
+const expiresLeft = ref(0);
+const codeExpired = ref(false);
+
+let resendTimer = null;
+let expiryTimer = null;
+
+const form = reactive({
     name: "",
     address: "",
     phone: "",
     email: "",
     profession: "",
-
     password: "",
     password_confirmation: ""
 });
 
+const clearResendTimer = () => {
+    if (resendTimer) {
+        window.clearInterval(resendTimer);
+        resendTimer = null;
+    }
+};
+
+const startResendCountdown = (seconds) => {
+    clearResendTimer();
+    resendLeft.value = Math.max(0, Number(seconds) || 0);
+
+    resendTimer = window.setInterval(() => {
+        resendLeft.value -= 1;
+
+        if (resendLeft.value <= 0) {
+            clearResendTimer();
+        }
+    }, 1000);
+};
+
+const clearExpiryTimer = () => {
+    if (expiryTimer) {
+        window.clearInterval(expiryTimer);
+        expiryTimer = null;
+    }
+};
+
+const startExpiryCountdown = (seconds) => {
+    clearExpiryTimer();
+    codeExpired.value = false;
+    expiresLeft.value = Math.max(0, Number(seconds) || 0);
+
+    expiryTimer = window.setInterval(() => {
+        expiresLeft.value -= 1;
+
+        if (expiresLeft.value <= 0) {
+            expiresLeft.value = 0;
+            codeExpired.value = true;
+            clearExpiryTimer();
+        }
+    }, 1000);
+};
+
+const formattedExpiry = computed(() => {
+    const minutes = Math.floor(expiresLeft.value / 60);
+    const seconds = expiresLeft.value % 60;
+
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
+});
 
 onMounted(async () => {
-
     const token =
         typeof route.query.ref === "string"
             ? route.query.ref
@@ -40,7 +104,6 @@ onMounted(async () => {
     }
 
     try {
-
         const response = await api.get(
             `/client-auth/recommendations/invite/${encodeURIComponent(token)}`
         );
@@ -53,19 +116,19 @@ onMounted(async () => {
         referralNotice.value = response.data?.referrer_name
             ? `Convidado por ${response.data.referrer_name}. Complete o cadastro para aceitar o convite.`
             : "Complete o cadastro para aceitar o convite.";
-
-    } catch (err) {
-
+    } catch {
         inviteToken.value = "";
     }
 });
 
+onBeforeUnmount(() => {
+    clearResendTimer();
+    clearExpiryTimer();
+});
 
 const submitRegister = async () => {
-
     error.value = "";
     success.value = "";
-
 
     if (
         !form.name ||
@@ -74,302 +137,296 @@ const submitRegister = async () => {
         !form.email ||
         !form.password
     ) {
-
-        error.value =
-            "Preencha todos os campos obrigatórios.";
-
+        error.value = "Preencha todos os campos obrigatórios.";
         return;
     }
-
 
     if (form.password.length < 6) {
-
-        error.value =
-            "A password deve ter pelo menos 6 caracteres.";
-
+        error.value = "A password deve ter pelo menos 6 caracteres.";
         return;
     }
 
-
-    if (
-        form.password !==
-        form.password_confirmation
-    ) {
-
-        error.value =
-            "As passwords não coincidem.";
-
+    if (form.password !== form.password_confirmation) {
+        error.value = "As passwords não coincidem.";
         return;
     }
-
 
     try {
-
-        await authStore.register({
-
+        const response = await authStore.register({
             name: form.name,
             address: form.address,
             phone: form.phone,
             email: form.email,
             profession: form.profession,
             password: form.password,
+            channel: channel.value,
             referral: inviteToken.value || undefined
         });
 
-
-        success.value =
-            "Conta criada com sucesso!";
-
-
-        setTimeout(() => {
-
-            router.push({
-                name: "ClientLogin"
-            });
-
-        }, 1000);
-
-
+        pending.value = response;
+        step.value = "code";
+        code.value = "";
+        success.value = response?.message || "Código enviado.";
+        startResendCountdown(response?.resend_in || 30);
+        startExpiryCountdown(response?.expires_in || 600);
     } catch (err) {
-
         error.value =
             err.response?.data?.message ||
             "Erro ao criar a conta.";
+    }
+};
+
+const verifyCode = async () => {
+    error.value = "";
+    success.value = "";
+
+    if (codeExpired.value) {
+        error.value = "O código expirou. Peça um novo código.";
+        return;
+    }
+
+    if (!/^\d{6}$/.test(code.value.trim())) {
+        error.value = "Introduza o código de 6 dígitos.";
+        return;
+    }
+
+    try {
+        await authStore.verifyRegistration({
+            identifier: channel.value === "sms" ? form.phone : form.email,
+            code: code.value.trim(),
+            referral: inviteToken.value || undefined
+        });
+
+        success.value = "Cadastro confirmado com sucesso!";
+        clearResendTimer();
+        clearExpiryTimer();
+
+        setTimeout(() => {
+            router.push({ name: "ClientDashboard" });
+        }, 700);
+    } catch (err) {
+        error.value =
+            err.response?.data?.message ||
+            "Não foi possível confirmar o código.";
+    }
+};
+
+const resendCode = async () => {
+    if (resendLeft.value > 0) {
+        return;
+    }
+
+    error.value = "";
+    success.value = "";
+
+    try {
+        const response = await authStore.resendRegistration({
+            identifier: channel.value === "sms" ? form.phone : form.email,
+            channel: channel.value
+        });
+
+        pending.value = { ...pending.value, ...response };
+        success.value = response?.message || "Novo código enviado.";
+        code.value = "";
+        startResendCountdown(response?.resend_in || 30);
+        startExpiryCountdown(response?.expires_in || 600);
+    } catch (err) {
+        error.value =
+            err.response?.data?.message ||
+            "Não foi possível enviar um novo código.";
     }
 };
 </script>
 
 
 <template>
-
     <div class="auth-page">
-
         <div class="auth-wrapper">
-
             <div class="brand text-center mb-4">
                 <img :src="logoAdmissao" alt="Admissão MZ — Preparação para o seu futuro" class="register-brand-logo">
 
                 <p>
                     Crie a sua conta de estudante
                 </p>
-
             </div>
 
 
             <div class="auth-card">
-
                 <h2>
-                    Criar conta
+                    {{ step === "form" ? "Criar conta" : "Confirmar cadastro" }}
                 </h2>
 
                 <p class="mb-4">
-                    Preencha os seus dados para começar.
+                    {{ step === "form"
+                        ? "Preencha os seus dados para começar."
+                        : "Introduza o código de 6 dígitos que enviámos para confirmar a conta." }}
                 </p>
 
 
                 <!-- CONVITE DE RECOMENDAÇÃO -->
 
-                <div
-                    v-if="referralNotice"
-                    class="alert alert-info py-2"
-                >
+                <div v-if="referralNotice" class="alert alert-info py-2">
                     {{ referralNotice }}
                 </div>
 
 
                 <!-- ERROR -->
 
-                <div
-                    v-if="error"
-                    class="alert alert-danger"
-                >
+                <div v-if="error" class="alert alert-danger">
                     {{ error }}
                 </div>
 
 
                 <!-- SUCCESS -->
 
-                <div
-                    v-if="success"
-                    class="alert alert-success"
-                >
+                <div v-if="success" class="alert alert-success">
                     {{ success }}
                 </div>
 
 
-                <form
-                    @submit.prevent="submitRegister"
-                >
+                <!-- PASSO 1: DADOS -->
 
-                    <!-- NAME -->
+                <form v-if="step === 'form'" @submit.prevent="submitRegister">
 
                     <div class="mb-3">
-
-                        <label class="form-label">
-                            Nome completo *
-                        </label>
-
-                        <input
-                            v-model="form.name"
-                            type="text"
-                            class="form-control"
-                            placeholder="Seu nome completo"
-                        >
-
+                        <label class="form-label">Nome completo *</label>
+                        <input v-model="form.name" type="text" class="form-control" placeholder="Seu nome completo">
                     </div>
-
-
-                    <!-- ADDRESS -->
 
                     <div class="mb-3">
-
-                        <label class="form-label">
-                            Morada *
-                        </label>
-
-                        <input
-                            v-model="form.address"
-                            type="text"
-                            class="form-control"
-                            placeholder="Cidade / Bairro"
-                        >
-
+                        <label class="form-label">Morada *</label>
+                        <input v-model="form.address" type="text" class="form-control" placeholder="Cidade / Bairro">
                     </div>
-
-
-                    <!-- PHONE -->
 
                     <div class="mb-3">
-
-                        <label class="form-label">
-                            Telefone *
-                        </label>
-
-                        <input
-                            v-model="form.phone"
-                            type="tel"
-                            class="form-control"
-                            placeholder="+258 84..."
-                        >
-
+                        <label class="form-label">Telefone *</label>
+                        <input v-model="form.phone" type="tel" class="form-control" placeholder="+258 84...">
                     </div>
-
-
-                    <!-- EMAIL -->
 
                     <div class="mb-3">
-
-                        <label class="form-label">
-                            Email *
-                        </label>
-
-                        <input
-                            v-model="form.email"
-                            type="email"
-                            class="form-control"
-                            placeholder="seuemail@gmail.com"
-                        >
-
+                        <label class="form-label">Email *</label>
+                        <input v-model="form.email" type="email" class="form-control" placeholder="seuemail@gmail.com">
                     </div>
-
-
-                    <!-- PROFESSION -->
 
                     <div class="mb-3">
-
-                        <label class="form-label">
-                            Profissão
-                        </label>
-
-                        <input
-                            v-model="form.profession"
-                            type="text"
-                            class="form-control"
-                            placeholder="Profissão"
-                        >
-
+                        <label class="form-label">Profissão</label>
+                        <input v-model="form.profession" type="text" class="form-control" placeholder="Profissão">
                     </div>
 
-
-                    <!-- PASSWORD -->
+                    <!-- CANAL DO CÓDIGO -->
 
                     <div class="mb-3">
+                        <label class="form-label">Como quer receber o código de confirmação? *</label>
+                        <div class="channel-grid">
+                            <button
+                                type="button"
+                                class="channel-option"
+                                :class="{ active: channel === 'email' }"
+                                @click="channel = 'email'"
+                            >
+                                <i class="bi bi-envelope-fill"></i>
+                                <span>
+                                    <strong>Email</strong>
+                                    <small>{{ form.email || "seu email" }}</small>
+                                </span>
+                                <i class="bi" :class="channel === 'email' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
+                            </button>
 
-                        <label class="form-label">
-                            Password *
-                        </label>
-
-                        <input
-                            v-model="form.password"
-                            type="password"
-                            class="form-control"
-                            placeholder="Mínimo 6 caracteres"
-                        >
-
+                            <button
+                                type="button"
+                                class="channel-option"
+                                :class="{ active: channel === 'sms' }"
+                                @click="channel = 'sms'"
+                            >
+                                <i class="bi bi-phone-fill"></i>
+                                <span>
+                                    <strong>SMS</strong>
+                                    <small>{{ form.phone || "seu telemóvel" }}</small>
+                                </span>
+                                <i class="bi" :class="channel === 'sms' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
+                            </button>
+                        </div>
                     </div>
 
-
-                    <!-- CONFIRM -->
+                    <div class="mb-3">
+                        <label class="form-label">Password *</label>
+                        <input v-model="form.password" type="password" class="form-control" placeholder="Mínimo 6 caracteres">
+                    </div>
 
                     <div class="mb-4">
-
-                        <label class="form-label">
-                            Confirmar password *
-                        </label>
-
-                        <input
-                            v-model="form.password_confirmation"
-                            type="password"
-                            class="form-control"
-                            placeholder="Repita a password"
-                        >
-
+                        <label class="form-label">Confirmar password *</label>
+                        <input v-model="form.password_confirmation" type="password" class="form-control" placeholder="Repita a password">
                     </div>
 
-
-                    <!-- SUBMIT -->
-
-                    <button
-                        type="submit"
-                        class="btn btn-primary btn-sm w-100"
-                        :disabled="authStore.loading"
-                    >
-
-                        <span
-                            v-if="authStore.loading"
-                        >
-                            Criando conta...
-                        </span>
-
-                        <span v-else>
-                            Criar conta
-                        </span>
-
+                    <button type="submit" class="btn btn-primary btn-sm w-100" :disabled="authStore.loading">
+                        <span v-if="authStore.loading">A enviar código...</span>
+                        <span v-else>Continuar</span>
                     </button>
 
                 </form>
 
 
+                <!-- PASSO 2: CÓDIGO -->
+
+                <form v-else @submit.prevent="verifyCode">
+
+                    <p class="channel-hint">
+                        <i class="bi" :class="channel === 'email' ? 'bi-envelope-check' : 'bi-chat-dots'"></i>
+                        Código enviado para <strong>{{ pending?.target || form.email }}</strong>.
+                    </p>
+
+                    <p v-if="!codeExpired" class="channel-hint">
+                        <i class="bi bi-clock"></i>
+                        O código é válido por <strong>{{ formattedExpiry }}</strong>. Depois disso fica
+                        cancelado e terá de pedir um novo.
+                    </p>
+
+                    <div v-else class="alert alert-warning py-2 small">
+                        O código expirou e foi cancelado. Peça um novo código para confirmar a conta.
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Código de confirmação *</label>
+                        <input
+                            v-model="code"
+                            type="text"
+                            class="form-control code-input"
+                            inputmode="numeric"
+                            maxlength="6"
+                            placeholder="000000"
+                            autocomplete="one-time-code"
+                            :disabled="codeExpired"
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-sm w-100" :disabled="authStore.loading || codeExpired">
+                        <span v-if="authStore.loading">A confirmar...</span>
+                        <span v-else>Confirmar cadastro</span>
+                    </button>
+
+                    <div class="resend-row">
+                        <button
+                            type="button"
+                            class="btn btn-link btn-sm"
+                            :disabled="resendLeft > 0 || authStore.loading"
+                            @click="resendCode"
+                        >
+                            {{ resendLeft > 0 ? `Reenviar em ${resendLeft}s` : "Reenviar código" }}
+                        </button>
+                    </div>
+
+                </form>
+
+
                 <div class="register-link">
-
-                    <span>
-                        Já possui uma conta?
-                    </span>
-
-                    <router-link
-                        :to="{ name: 'ClientLogin' }"
-                    >
+                    <span>Já possui uma conta?</span>
+                    <router-link :to="{ name: 'ClientLogin' }">
                         Entrar
                     </router-link>
-
                 </div>
-
             </div>
-
         </div>
-
     </div>
-
 </template>
 
 
@@ -430,6 +487,81 @@ const submitRegister = async () => {
     color: #6c757d;
 }
 
+.channel-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.channel-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    border: 1px solid #dbe6ee;
+    border-radius: 12px;
+    background: #fbfdff;
+    text-align: left;
+    transition: .18s ease;
+}
+
+.channel-option.active {
+    border-color: #1682b7;
+    background: #f1f9fd;
+    box-shadow: 0 0 0 2px rgba(22, 130, 183, .12);
+}
+
+.channel-option > i:first-child {
+    color: #1682b7;
+    font-size: 1.05rem;
+}
+
+.channel-option > i:last-child {
+    margin-left: auto;
+    color: #1682b7;
+}
+
+.channel-option span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.channel-option strong {
+    font-size: .82rem;
+    color: #173653;
+}
+
+.channel-option small {
+    font-size: .68rem;
+    color: #7a8f9f;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.channel-hint {
+    font-size: .84rem;
+    color: #3d5567;
+}
+
+.code-input {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: 10px;
+    text-align: center;
+}
+
+.resend-row {
+    margin-top: 8px;
+    text-align: center;
+}
+
+.resend-row .btn-link {
+    font-size: .78rem;
+    text-decoration: none;
+}
+
 .register-link {
     text-align: center;
     margin-top: 25px;
@@ -442,5 +574,8 @@ const submitRegister = async () => {
     text-decoration: none;
 }
 
-</style>
+@media (max-width: 480px) {
+    .channel-grid { grid-template-columns: 1fr; }
+}
 
+</style>

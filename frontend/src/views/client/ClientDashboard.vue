@@ -32,6 +32,40 @@ const today = computed(() => new Date().toLocaleDateString("pt-MZ", {
     weekday: "long", day: "numeric", month: "long"
 }));
 
+
+/*
+ * Logotipos oficiais por universidade.
+ * Os ficheiros vivem em public/logos-universidades e servem de
+ * alternativa quando a base de dados não tem (ou tem um caminho
+ * inválido para) o logotipo da instituição.
+ */
+const UNIVERSITY_LOGOS = [
+    { pattern: /\buem\b|eduardo\s*m?ondlane/i, logo: "/logos-universidades/uem.png" },
+    { pattern: /\bup\b|pedag[oó]gica/i, logo: "/logos-universidades/up.png" },
+    { pattern: /unilicungo|licungo/i, logo: "/logos-universidades/unilicungo.png" },
+    { pattern: /unil[uú]rio|l[uú]rio/i, logo: "/logos-universidades/unilurio.jpg" },
+    { pattern: /unip[uú]ngu[eè]|p[uú]ngu[eè]/i, logo: "/logos-universidades/unipungue.jpg" },
+    { pattern: /unizambeze|zambeze/i, logo: "/logos-universidades/unizambeze.jpg" },
+    { pattern: /unirovuma|rovuma/i, logo: "/logos-universidades/unirovuma.png" },
+    { pattern: /\bujc\b|joaquim\s*chissano/i, logo: "/logos-universidades/ujc.png" },
+    { pattern: /\biscam\b/i, logo: "/logos-universidades/iscam.jpg" },
+    { pattern: /\biscisa\b|ci[eê]ncias\s+de\s+sa[uú]de/i, logo: "/logos-universidades/iscisa.jpg" },
+    { pattern: /\bacipol\b/i, logo: "/logos-universidades/acipol.jpg" },
+    { pattern: /academia\s*militar/i, logo: "/logos-universidades/academia-militar.jpg" },
+    { pattern: /n[aá]utica/i, logo: "/logos-universidades/escola-nautica.png" },
+    { pattern: /\bcfjj\b|jur[ií]dica/i, logo: "/logos-universidades/cfjj.png" }
+];
+
+const universityLogo = (university) => {
+    const entry = UNIVERSITY_LOGOS.find((item) =>
+        item.pattern.test(
+            `${university?.short_name || ""} ${university?.name || ""}`
+        )
+    );
+
+    return entry?.logo || resolveUploadUrl(university?.logo);
+};
+
 const universityFaculties = (universityId) =>
     faculties.value.filter((faculty) => Number(faculty.university_id) === Number(universityId));
 
@@ -270,8 +304,8 @@ onMounted(() => {
                                     <div class="university-head">
                                         <div class="university-logo">
                                             <img
-                                                v-if="university.logo && !failedLogos.includes(university.id)"
-                                                :src="resolveUploadUrl(university.logo)"
+                                                v-if="universityLogo(university) && !failedLogos.includes(university.id)"
+                                                :src="universityLogo(university)"
                                                 :alt="university.name"
                                                 @error="failedLogos.push(university.id)"
                                             >
