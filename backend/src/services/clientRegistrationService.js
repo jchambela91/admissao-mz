@@ -69,13 +69,13 @@ const sendCode = async (client, channel, code) => {
             code
         });
 
-        // Sem SMTP configurado o email não sai; devolvemos o
-        // código para o ambiente de desenvolvimento continuar
-        // a funcionar.
+        // Envio real: se o SMTP não estiver configurado o
+        // emailService falha com 503 e o cadastro pendente é
+        // libertado (ver catch em request/resend).
         return {
-            simulated: Boolean(result.skipped),
+            simulated: false,
             target: maskEmail(client.email),
-            dev_code: result.skipped ? code : undefined
+            messageId: result.messageId
         };
     }
 
@@ -188,7 +188,6 @@ class ClientRegistrationService {
             message: channel === "email"
                 ? `Enviámos um código de confirmação para ${delivery.target}.`
                 : `Enviámos um código por SMS para ${delivery.target}.`,
-            ...(delivery.dev_code ? { dev_code: delivery.dev_code } : {})
         };
     }
 
@@ -317,7 +316,6 @@ class ClientRegistrationService {
             expires_in: CODE_TTL_SECONDS,
             resend_in: RESEND_COOLDOWN_SECONDS,
             message: `Enviámos um novo código para ${delivery.target}.`,
-            ...(delivery.dev_code ? { dev_code: delivery.dev_code } : {})
         };
     }
 }

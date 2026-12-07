@@ -138,6 +138,29 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
+            <!-- Contactos de pagamento -->
+
+            <section class="pay-contacts mb-4">
+                <div class="pay-contacts-head">
+                    <span class="pay-contacts-icon"><i class="bi bi-wallet2"></i></span>
+                    <div>
+                        <h2 class="h6 fw-bold mb-0">Contactos de pagamento</h2>
+                        <small class="text-muted">Pague o plano por M-Pesa ou e-Mola e envie o comprovativo para o mesmo número, indicando a referência do pedido.</small>
+                    </div>
+                </div>
+                <div class="pay-contacts-grid">
+                    <a class="pay-contact" href="tel:+258845581955">
+                        <span class="pay-contact-provider">M-Pesa</span>
+                        <strong>84 558 1955</strong>
+                        <small>Envie o comprovativo para este número</small>
+                    </a>
+                    <a class="pay-contact" href="tel:+258875581955">
+                        <span class="pay-contact-provider">e-Mola</span>
+                        <strong>87 558 1955</strong>
+                        <small>Envie o comprovativo para este número</small>
+                    </a>
+                </div>
+            </section>
             <section class="plan-card mb-4">
                 <div class="plan-card-top">
                     <span class="plan-icon"><i class="bi bi-stars"></i></span>
@@ -294,5 +317,16 @@ onBeforeUnmount(() => {
 .plan-choice small { color: #697586; font-size: .72rem; }
 .pending-instructions { padding: 12px; border-radius: 12px; background: #fffbf0; border: 1px solid #ffe6a8; font-size: .82rem; color: #6b5300; }
 .access-ok { border-left: 4px solid #198754 !important; }
+.pay-contacts { padding: 18px 20px; border-radius: 16px; background: #fff; border: 1px solid #e4eaf1; box-shadow: 0 10px 25px #16324f0a; }
+.pay-contacts-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.pay-contacts-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: #eef6fb; color: #2d607e; font-size: 1.05rem; flex: 0 0 auto; }
+.pay-contacts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pay-contact { display: flex; flex-direction: column; gap: 2px; padding: 13px 15px; border: 1px solid #e4eaf1; border-radius: 14px; background: #f8fafc; color: inherit; text-decoration: none; transition: .18s ease; }
+.pay-contact:hover { border-color: #2d607e; background: #f1f7fa; color: inherit; }
+.pay-contact-provider { font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #697586; }
+.pay-contact strong { font-size: 1.15rem; font-weight: 800; color: #2d607e; letter-spacing: .04em; }
+.pay-contact small { font-size: .72rem; color: #8a97a6; }
+.payment-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #edf0f4; font-size: .88rem; }
+@media (max-width: 576px) { .pay-contacts-grid { grid-template-columns: 1fr; } }
 .payment-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #edf0f4; font-size: .88rem; }
 </style>

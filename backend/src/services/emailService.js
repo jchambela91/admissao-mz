@@ -1,20 +1,68 @@
 import nodemailer from "nodemailer";
 
+// =====================================================
+// EMAIL — ADMISSÃO MZ (admissaomz.co.mz)
+//
+// Entrega o código de confirmação do cadastro (/cadastro) e
+// os convites de recomendação, por SMTP.
+//
+// O envio é sempre real, tal como no SMS: sem SMTP
+// configurado o pedido falha com 503, para nunca se aceitar
+// um cadastro cujo código nunca chegou ao aluno.
+//
+// Variáveis de ambiente (backend/.env):
+//   SMTP_HOST        mail.admissaomz.co.mz (ou outro relay)
+//   SMTP_PORT        465 (SSL) ou 587 (STARTTLS)
+//   SMTP_SECURE      true com 465; false com 587
+//   SMTP_USER        no-reply@admissaomz.co.mz
+//   SMTP_PASS        password da caixa
+//   SMTP_FROM        no-reply@admissaomz.co.mz
+//   SMTP_FROM_NAME   opcional; nome mostrado (Admissão MZ)
+// =====================================================
+
+const DEFAULT_FROM_NAME = "Admissão MZ";
+
 const readConfig = () => {
 
     const port = Number(process.env.SMTP_PORT || 587);
 
+    const safePort = Number.isInteger(port) && port > 0 ? port : 587;
+
+    const from = (process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
+
+    const fromName = (process.env.SMTP_FROM_NAME || DEFAULT_FROM_NAME).trim();
+
+    // SMTP_FROM pode vir como "Nome <email>" ou apenas "email".
+    const hasName = from.includes("<") && from.includes(">");
+
+    const address = hasName
+        ? from.slice(from.indexOf("<") + 1, from.lastIndexOf(">")).trim()
+        : from;
+
     return {
         host: (process.env.SMTP_HOST || "").trim(),
-        port: Number.isInteger(port) && port > 0 ? port : 587,
+        port: safePort,
         secure:
             String(process.env.SMTP_SECURE || "").toLowerCase() === "true" ||
-            port === 465,
+            safePort === 465,
         user: (process.env.SMTP_USER || "").trim(),
         pass: process.env.SMTP_PASS || "",
-        from: (process.env.SMTP_FROM || process.env.SMTP_USER || "").trim()
+        address,
+        from: address
+            ? hasName
+                ? from
+                : `${fromName} <${address}>`
+            : ""
     };
 };
+
+const notConfigured = () =>
+    Object.assign(
+        new Error(
+            "O envio de email ainda não está configurado. Receba o código por SMS ou contacte o suporte."
+        ),
+        { status: 503 }
+    );
 
 const escapeHtml = (value) =>
     String(value ?? "")
@@ -26,37 +74,152 @@ const escapeHtml = (value) =>
 
 class EmailService {
 
-    createTransport() {
-
-        const config = readConfig();
+    createTransport(config = readConfig()) {
 
         return nodemailer.createTransport({
             host: config.host,
             port: config.port,
             secure: config.secure,
+
+            // O nodemailer apresenta-se por omissão com o nome da máquina
+            // local ([192.168.x.x]), o que os filtros de spam penalizam.
+            // O HELO/EHLO passa a ser o do servidor de correio do domínio.
+            name: config.host || undefined,
+
             auth: config.user
                 ? {
                     user: config.user,
                     pass: config.pass
                 }
-                : undefined
+                : undefined,
+            // Sem limites, uma porta bloqueada deixaria o pedido do
+            // aluno pendurado até o browser desistir.
+            connectionTimeout: 15000,
+            greetingTimeout: 15000,
+            socketTimeout: 20000
         });
+    }
+
+
+    isConfigured() {
+
+        const config = readConfig();
+
+        return Boolean(config.host && config.address);
+    }
+
+
+    requireConfig() {
+
+        const config = readConfig();
+
+        if (!config.host || !config.address) {
+            throw notConfigured();
+        }
+
+        return config;
+    }
+
+
+    // Confirma ligação e credenciais sem enviar mensagem.
+    async verify() {
+
+        const config = this.requireConfig();
+
+        const transporter = this.createTransport(config);
+
+        try {
+            await transporter.verify();
+        } catch (error) {
+
+            console.error(
+                `[EMAIL] ligação SMTP falhou em ${config.host}:${config.port}: ${error.code || ""} ${error.message}`
+            );
+
+            throw Object.assign(
+                new Error(
+                    "Não foi possível ligar ao servidor de email. Verifique as credenciais SMTP."
+                ),
+                { status: 502 }
+            );
+        }
+
+        return {
+            ok: true,
+            provider: "smtp",
+            host: config.host,
+            port: config.port,
+            secure: config.secure,
+            user: config.user,
+            from: config.from
+        };
+    }
+
+
+    async send({ to, subject, text, html }) {
+
+        const config = this.requireConfig();
+
+        const recipient = String(to || "").trim();
+
+        if (!recipient.includes("@")) {
+
+            throw Object.assign(
+                new Error("O email de destino é inválido."),
+                { status: 400 }
+            );
+        }
+
+        const transporter = this.createTransport(config);
+
+        let info;
+
+        try {
+
+            info = await transporter.sendMail({
+                from: config.from,
+                to: recipient,
+                subject,
+                text,
+                html
+            });
+
+        } catch (error) {
+
+            console.error(
+                `[EMAIL] envio para ${recipient} falhou: ${error.code || ""} ${error.response || error.message}`
+            );
+
+            throw Object.assign(
+                new Error(
+                    "Não foi possível enviar o email. Tente novamente ou receba o código por SMS."
+                ),
+                { status: 502 }
+            );
+        }
+
+        // console.log(`[EMAIL] enviado para ${recipient} via SMTP (${info.messageId})`);
+        console.log("[EMAIL] RESULTADO DO ENVIO:", {
+    recipient,
+    messageId: info.messageId,
+    response: info.response,
+    accepted: info.accepted,
+    rejected: info.rejected,
+    pending: info.pending
+});
+
+        return {
+            sent: true,
+            skipped: false,
+            provider: "smtp",
+            messageId: info.messageId,
+            response: info.response
+        };
     }
 
 
     // Código de confirmação do cadastro (email).
     async sendVerificationCode({ to, name, code }) {
-
-        const config = readConfig();
-
-        if (!config.host || !config.from) {
-            return {
-                sent: false,
-                skipped: true
-            };
-        }
-
-        const transporter = this.createTransport();
 
         const safeName = escapeHtml(name || "Estudante");
         const safeCode = escapeHtml(code);
@@ -88,28 +251,14 @@ class EmailService {
             </div>
         `;
 
-        const info = await transporter.sendMail({
-            from: config.from,
+        return this.send({
             to,
             subject,
             text,
             html
         });
-
-        return {
-            sent: true,
-            skipped: false,
-            messageId: info.messageId
-        };
     }
 
-
-    isConfigured() {
-
-        const config = readConfig();
-
-        return Boolean(config.host && config.from);
-    }
 
     async sendRecommendationInvite({
         to,
@@ -117,27 +266,6 @@ class EmailService {
         referrerName,
         signupUrl
     }) {
-
-        const config = readConfig();
-
-        if (!config.host || !config.from) {
-            return {
-                sent: false,
-                skipped: true
-            };
-        }
-
-        const transporter = nodemailer.createTransport({
-            host: config.host,
-            port: config.port,
-            secure: config.secure,
-            auth: config.user
-                ? {
-                    user: config.user,
-                    pass: config.pass
-                }
-                : undefined
-        });
 
         const safeName = escapeHtml(name);
         const safeReferrer = escapeHtml(referrerName);
@@ -177,20 +305,12 @@ class EmailService {
             </div>
         `;
 
-        const info = await transporter.sendMail({
-            from: config.from,
+        return this.send({
             to,
             subject,
             text,
             html
         });
-
-        return {
-            sent: true,
-            skipped: false,
-            messageId: info.messageId,
-            response: info.response
-        };
     }
 }
 
