@@ -1,4 +1,5 @@
 import { ContactMessage } from "../models/index.js";
+import emailService from "./emailService.js";
 
 
 class ContactService {
@@ -40,7 +41,7 @@ class ContactService {
         }
 
 
-        return await ContactMessage.create({
+        const contact = await ContactMessage.create({
             name: cleanName,
             email: cleanEmail,
 
@@ -49,6 +50,28 @@ class ContactService {
 
             message: cleanMessage
         });
+
+
+        // A mensagem já está guardada para o painel; se o email
+        // falhar o visitante não deve ver um erro.
+        try {
+
+            await emailService.sendContactMessage({
+                name: cleanName,
+                email: cleanEmail,
+                subject: contact.subject,
+                message: cleanMessage
+            });
+
+        } catch (error) {
+
+            console.error(
+                `[CONTACTO] mensagem #${contact.id} guardada, mas o email falhou: ${error.message}`
+            );
+        }
+
+
+        return contact;
 
     }
 

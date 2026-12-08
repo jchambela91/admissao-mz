@@ -156,7 +156,7 @@ class EmailService {
     }
 
 
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, replyTo }) {
 
         const config = this.requireConfig();
 
@@ -179,6 +179,7 @@ class EmailService {
             info = await transporter.sendMail({
                 from: config.from,
                 to: recipient,
+                replyTo: replyTo || undefined,
                 subject,
                 text,
                 html
@@ -215,6 +216,66 @@ class EmailService {
             messageId: info.messageId,
             response: info.response
         };
+    }
+
+
+    // Mensagem do formulário público /contacto.
+    // Vai para a caixa da equipa com o email do visitante
+    // em Reply-To, para se poder responder directamente.
+    async sendContactMessage({ name, email, subject, message }) {
+
+        const inbox = (
+            process.env.CONTACT_INBOX || "info@admissaomz.co.mz"
+        ).trim();
+
+        const cleanName = String(name || "").trim();
+        const cleanEmail = String(email || "").trim();
+        const cleanSubject =
+            String(subject || "").trim() || "Contacto pelo website";
+        const cleanMessage = String(message || "").trim();
+
+        const mailSubject = `[Contacto] ${cleanSubject}`;
+
+        const text = [
+            "Nova mensagem do formulário de contacto do website.",
+            "",
+            `Nome: ${cleanName}`,
+            `Email: ${cleanEmail}`,
+            `Assunto: ${cleanSubject}`,
+            "",
+            "Mensagem:",
+            cleanMessage
+        ].join("\n");
+
+        const safeName = escapeHtml(cleanName);
+        const safeEmail = escapeHtml(cleanEmail);
+        const safeSubject = escapeHtml(cleanSubject);
+        const safeMessage = escapeHtml(cleanMessage).replace(/\n/g, "<br>");
+
+        const html = `
+            <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f8fb;padding:32px 16px;color:#1f2937;">
+                <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e6edf2;border-radius:16px;padding:32px;">
+                    <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1px;color:#1682b7;">ADMISSÃO MZ · CONTACTO</p>
+                    <h1 style="margin:0 0 16px;font-size:20px;color:#122d4a;">${safeSubject}</h1>
+                    <p style="margin:0 0 4px;font-size:14px;color:#4e677b;"><strong>Nome:</strong> ${safeName}</p>
+                    <p style="margin:0 0 18px;font-size:14px;color:#4e677b;"><strong>Email:</strong> ${safeEmail}</p>
+                    <div style="margin:0;padding:16px;background:#f6fafc;border-left:3px solid #1682b7;border-radius:8px;font-size:14px;line-height:1.6;color:#173653;">
+                        ${safeMessage}
+                    </div>
+                    <p style="margin:18px 0 0;font-size:12px;line-height:1.6;color:#8a9dae;">
+                        Responda a este email para falar directamente com ${safeName}.
+                    </p>
+                </div>
+            </div>
+        `;
+
+        return this.send({
+            to: inbox,
+            replyTo: cleanEmail,
+            subject: mailSubject,
+            text,
+            html
+        });
     }
 
 
