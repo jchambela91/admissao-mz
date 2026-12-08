@@ -21,6 +21,19 @@ const stats = ref({ universities: 0, faculties: 0, courses: 0, subjects: 0, exam
 const promos = ref([]);
 const activeVideo = ref(null);
 
+// Vídeo de publicidade incluído no próprio site.
+// (Aparece sempre, independentemente dos vídeos publicados no painel.)
+const FEATURED_VIDEO = {
+    id: "featured",
+    title: "Publicidade ADMISSÃO MZ",
+    description: "Conheça a ADMISSÃO MZ em menos de um minuto.",
+    video_url: "/publicidade/video-publicidade.mp4",
+    thumbnail_url: "",
+    duration_seconds: 54
+};
+
+const promoVideos = computed(() => [FEATURED_VIDEO, ...promos.value]);
+
 const youtubeId = (url) => {
     const match = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
     return match ? match[1] : "";
@@ -631,7 +644,7 @@ const goToAssistant = () => {
                             </p>
 
                             <span class="feature-count">
-                                {{ promos.length ? `${promos.length} vídeo${promos.length === 1 ? "" : "s"}` : "Vídeos em breve" }}
+                                {{ promoVideos.length ? `${promoVideos.length} vídeo${promoVideos.length === 1 ? "" : "s"}` : "Vídeos em breve" }}
                             </span>
 
                         </button>
@@ -649,7 +662,7 @@ const goToAssistant = () => {
         <!-- MINI VÍDEOS PROMOCIONAIS -->
         <!-- ================================================= -->
 
-        <section v-if="promos.length" id="promo-videos" class="promo-section">
+        <section v-if="promoVideos.length" id="promo-videos" class="promo-section">
 
             <div class="container">
 
@@ -672,7 +685,7 @@ const goToAssistant = () => {
 
                 <div class="row g-4">
 
-                    <div v-for="video in promos" :key="video.id" class="col-md-6 col-lg-4">
+                    <div v-for="video in promoVideos" :key="video.id" class="col-md-6 col-lg-4">
 
                         <button type="button" class="promo-card" @click="openVideo(video)">
 
@@ -987,7 +1000,7 @@ const goToAssistant = () => {
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowfullscreen
                     ></iframe>
-                    <video v-else :src="activeVideo.video_url" controls autoplay></video>
+                    <video v-else :src="activeVideo.video_url" :poster="activeVideo.thumbnail_url || undefined" controls autoplay></video>
                 </div>
 
                 <div class="promo-modal-body">
