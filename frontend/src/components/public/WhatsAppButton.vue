@@ -1,7 +1,7 @@
 <template>
 
     <a
-        href="https://wa.me/258840000000"
+        href="https://wa.me/258842783801"
         target="_blank"
         rel="noopener noreferrer"
         class="whatsapp-button"
