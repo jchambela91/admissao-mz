@@ -5,11 +5,12 @@ import clientAuthService from "./clientAuthService.js";
 import recommendationService from "./recommendationService.js";
 import emailService from "./emailService.js";
 import smsService, { normalizePhone, displayPhone, greetingName } from "./smsService.js";
+import whatsappService from "./whatsappService.js";
 
 // =====================================================
 // CADASTRO COM CÓDIGO DE CONFIRMAÇÃO
 //
-// O aluno escolhe o canal (email ou SMS) e recebe um
+// O aluno escolhe o canal (email, SMS ou WhatsApp) e recebe um
 // código de 6 dígitos. A conta fica inactiva até o código
 // ser confirmado; só depois é possível entrar.
 // =====================================================
@@ -18,7 +19,16 @@ const CODE_TTL_SECONDS = 10 * 60;
 const RESEND_COOLDOWN_SECONDS = 30;
 const MAX_ATTEMPTS = 5;
 
-const CHANNELS = ["email", "sms"];
+const CHANNELS = ["email", "sms", "whatsapp"];
+
+// Confirmação de cadastro por código (email, SMS ou WhatsApp).
+//
+// Com REGISTER_OTP_ENABLED=false (por omissão) os canais estão
+// desactivados no provedor: a conta é criada já activa e a sessão é
+// devolvida, pelo que o aluno entra e escolhe a subscrição. Com
+// REGISTER_OTP_ENABLED=true volta o cadastro em dois passos.
+const OTP_ENABLED =
+    String(process.env.REGISTER_OTP_ENABLED || "false").toLowerCase() === "true";
 
 const fail = (message, status = 400) =>
     Object.assign(new Error(message), { status });
@@ -61,7 +71,7 @@ const findClient = async (identifier) => {
     }) || null;
 };
 
-const sendCode = async (client, channel, code) => {
+const sendCode = async (client, channel, code, whatsappPhone = "") => {
     if (channel === "email") {
         const result = await emailService.sendVerificationCode({
             to: client.email,
@@ -76,6 +86,23 @@ const sendCode = async (client, channel, code) => {
             simulated: false,
             target: maskEmail(client.email),
             messageId: result.messageId
+        };
+    }
+
+    if (channel === "whatsapp") {
+
+        // O número pode ser diferente do telefone da conta.
+        const delivery = await whatsappService.send(
+            whatsappPhone || client.phone,
+            {
+                name: client.name,
+                code
+            }
+        );
+
+        return {
+            simulated: false,
+            target: delivery.to
         };
     }
 
@@ -99,6 +126,23 @@ const latestCode = (clientId) =>
 
 class ClientRegistrationService {
 
+    // Associa o convite de recomendação ao novo aluno, sem bloquear o
+    // cadastro quando o convite é inválido.
+    async acceptReferral(referral, client) {
+        if (!referral || typeof referral !== "string") {
+            return;
+        }
+
+        try {
+            await recommendationService.acceptInvite(referral.trim(), client);
+        } catch (error) {
+            console.error(
+                "Falha ao associar o convite de recomendação:",
+                error.message
+            );
+        }
+    }
+
     async request(data = {}) {
         const {
             name,
@@ -106,7 +150,8 @@ class ClientRegistrationService {
             phone,
             email,
             profession,
-            password
+            password,
+            referral
         } = data;
 
         const channel = CHANNELS.includes(String(data.channel))
@@ -123,6 +168,12 @@ class ClientRegistrationService {
 
         const normalizedEmail = normalizeEmail(email);
         const nationalPhone = normalizePhone(phone);
+
+        // Número que recebe o código de WhatsApp. Se o aluno não
+        // indicar outro, usa o telefone da conta.
+        const whatsappPhone = channel === "whatsapp"
+            ? normalizePhone(data.whatsapp_phone || phone)
+            : nationalPhone;
 
         const existingEmail = await Client.findOne({
             where: { email: normalizedEmail }
@@ -150,15 +201,27 @@ class ClientRegistrationService {
             email: normalizedEmail,
             profession: profession ? String(profession).trim() : null,
             password: await bcrypt.hash(String(password), 10),
-            // Só fica activa depois de confirmar o código.
-            status: "inactive"
+            // Com confirmação automática a conta nasce activa.
+            status: OTP_ENABLED ? "inactive" : "active"
         });
+
+        if (!OTP_ENABLED) {
+            // Confirmação automática: não há código para enviar. A conta
+            // fica activa e devolvemos a sessão, como no login.
+            await this.acceptReferral(referral, client);
+
+            return {
+                ...clientAuthService.issueToken(client),
+                auto_confirmed: true,
+                message: "Cadastro confirmado. Sessão iniciada."
+            };
+        }
 
         const code = String(crypto.randomInt(100000, 1000000));
 
         const record = await ClientLoginCode.create({
             client_id: client.id,
-            phone: nationalPhone,
+            phone: whatsappPhone,
             channel,
             code_hash: hashCode(client.id, code),
             expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000)
@@ -167,7 +230,7 @@ class ClientRegistrationService {
         let delivery;
 
         try {
-            delivery = await sendCode(client, channel, code);
+            delivery = await sendCode(client, channel, code, whatsappPhone);
         } catch (error) {
             // Sem entrega não há cadastro pendente: libertamos o
             // email/telefone para o aluno tentar de novo.
@@ -187,7 +250,9 @@ class ClientRegistrationService {
             resend_in: RESEND_COOLDOWN_SECONDS,
             message: channel === "email"
                 ? `Enviámos um código de confirmação para ${delivery.target}.`
-                : `Enviámos um código por SMS para ${delivery.target}.`,
+                : channel === "whatsapp"
+                    ? `Enviámos um código por WhatsApp para ${delivery.target}.`
+                    : `Enviámos um código por SMS para ${delivery.target}.`,
         };
     }
 
@@ -242,16 +307,7 @@ class ClientRegistrationService {
 
         await client.update({ status: "active" });
 
-        if (referral && typeof referral === "string") {
-            try {
-                await recommendationService.acceptInvite(referral.trim(), client);
-            } catch (error) {
-                console.error(
-                    "Falha ao associar o convite de recomendação:",
-                    error.message
-                );
-            }
-        }
+        await this.acceptReferral(referral, client);
 
         return {
             ...clientAuthService.issueToken(client),
@@ -259,7 +315,7 @@ class ClientRegistrationService {
         };
     }
 
-    async resend(identifier, channel) {
+    async resend(identifier, channel, options = {}) {
         const client = await findClient(identifier);
 
         if (!client) {
@@ -276,6 +332,10 @@ class ClientRegistrationService {
 
         const recent = await latestCode(client.id);
 
+        // Número que recebeu o último código (pode ser o WhatsApp
+        // indicado no cadastro, diferente do telefone da conta).
+        const previousPhone = recent ? recent.phone : "";
+
         if (recent) {
             const elapsed = (Date.now() - new Date(recent.createdAt).getTime()) / 1000;
 
@@ -291,9 +351,13 @@ class ClientRegistrationService {
 
         const code = String(crypto.randomInt(100000, 1000000));
 
+        const whatsappPhone = selected === "whatsapp"
+            ? normalizePhone(options.whatsapp_phone || previousPhone || client.phone)
+            : normalizePhone(client.phone);
+
         const record = await ClientLoginCode.create({
             client_id: client.id,
-            phone: normalizePhone(client.phone),
+            phone: whatsappPhone,
             channel: selected,
             code_hash: hashCode(client.id, code),
             expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000)
@@ -302,7 +366,7 @@ class ClientRegistrationService {
         let delivery;
 
         try {
-            delivery = await sendCode(client, selected, code);
+            delivery = await sendCode(client, selected, code, whatsappPhone);
         } catch (error) {
             await record.destroy().catch(() => {});
             throw error;

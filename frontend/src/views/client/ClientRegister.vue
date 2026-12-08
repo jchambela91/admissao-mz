@@ -18,6 +18,13 @@ const referralNotice = ref("");
 // "form" -> preencher dados; "code" -> confirmar o código.
 const step = ref("form");
 
+// Confirmação por código (email, SMS ou WhatsApp) temporariamente
+// desactivada: os serviços ainda não estão activos no provedor. O
+// servidor cria a conta já confirmada e o aluno segue para a escolha
+// da subscrição. Voltar a true (e REGISTER_OTP_ENABLED=true no
+// backend) quando os envios estiverem prontos.
+const OTP_ENABLED = false;
+
 // Canal por onde o aluno quer receber o código (SMS por omissão).
 const channel = ref("sms");
 
@@ -37,8 +44,8 @@ const form = reactive({
     name: "",
     address: "",
     phone: "",
+    whatsapp: "",
     email: "",
-    profession: "",
     password: "",
     password_confirmation: ""
 });
@@ -151,17 +158,35 @@ const submitRegister = async () => {
         return;
     }
 
+    if (OTP_ENABLED && channel.value === "whatsapp" && !form.whatsapp.trim()) {
+        error.value =
+            "Indique o número de WhatsApp que vai receber o código.";
+        return;
+    }
+
     try {
         const response = await authStore.register({
             name: form.name,
             address: form.address,
             phone: form.phone,
+            whatsapp_phone:
+                OTP_ENABLED && channel.value === "whatsapp"
+                    ? form.whatsapp.trim()
+                    : undefined,
             email: form.email,
-            profession: form.profession,
             password: form.password,
-            channel: channel.value,
+            channel: OTP_ENABLED ? channel.value : undefined,
             referral: inviteToken.value || undefined
         });
+
+        // Confirmação automática: o servidor devolve a sessão já criada
+        // e o aluno segue para o painel, que pede a subscrição.
+        if (response?.token) {
+            success.value =
+                response.message || "Cadastro confirmado com sucesso!";
+            router.push({ name: "ClientDashboard" });
+            return;
+        }
 
         pending.value = response;
         step.value = "code";
@@ -192,7 +217,7 @@ const verifyCode = async () => {
 
     try {
         await authStore.verifyRegistration({
-            identifier: channel.value === "sms" ? form.phone : form.email,
+            identifier: channel.value === "email" ? form.email : form.phone,
             code: code.value.trim(),
             referral: inviteToken.value || undefined
         });
@@ -221,7 +246,7 @@ const resendCode = async () => {
 
     try {
         const response = await authStore.resendRegistration({
-            identifier: channel.value === "sms" ? form.phone : form.email,
+            identifier: channel.value === "email" ? form.email : form.phone,
             channel: channel.value
         });
 
@@ -308,14 +333,10 @@ const resendCode = async () => {
                         <input v-model="form.email" type="email" class="form-control" placeholder="seuemail@gmail.com">
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Profissão</label>
-                        <input v-model="form.profession" type="text" class="form-control" placeholder="Profissão">
-                    </div>
 
-                    <!-- CANAL DO CÓDIGO -->
+                    <!-- CANAL DO CÓDIGO (oculto enquanto o OTP está desactivado) -->
 
-                    <div class="mb-3">
+                    <div v-if="OTP_ENABLED" class="mb-3">
                         <label class="form-label">Como quer receber o código de confirmação? *</label>
                         <div class="channel-grid">
                             <button
@@ -345,6 +366,33 @@ const resendCode = async () => {
                                 </span>
                                 <i class="bi" :class="channel === 'sms' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
                             </button>
+
+                            <button
+                                type="button"
+                                class="channel-option"
+                                :class="{ active: channel === 'whatsapp' }"
+                                @click="channel = 'whatsapp'"
+                            >
+                                <i class="bi bi-whatsapp"></i>
+                                <span>
+                                    <strong>WhatsApp</strong>
+                                    <small>{{ form.whatsapp || form.phone || "seu WhatsApp" }}</small>
+                                </span>
+                                <i class="bi" :class="channel === 'whatsapp' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="OTP_ENABLED && channel === 'whatsapp'" class="mb-3">
+                        <label class="form-label">Número de WhatsApp *</label>
+                        <input
+                            v-model="form.whatsapp"
+                            type="tel"
+                            class="form-control"
+                            placeholder="+258 84..."
+                        >
+                        <div class="form-text">
+                            Pode indicar um número diferente do telefone da conta. O código é enviado por WhatsApp para este contacto.
                         </div>
                     </div>
 
@@ -359,7 +407,7 @@ const resendCode = async () => {
                     </div>
 
                     <button type="submit" class="btn btn-primary btn-sm w-100" :disabled="authStore.loading">
-                        <span v-if="authStore.loading">A enviar código...</span>
+                        <span v-if="authStore.loading">{{ OTP_ENABLED ? "A enviar código..." : "A criar conta..." }}</span>
                         <span v-else>Continuar</span>
                     </button>
 
@@ -371,7 +419,7 @@ const resendCode = async () => {
                 <form v-else @submit.prevent="verifyCode">
 
                     <p class="channel-hint">
-                        <i class="bi" :class="channel === 'email' ? 'bi-envelope-check' : 'bi-chat-dots'"></i>
+                        <i class="bi" :class="channel === 'email' ? 'bi-envelope-check' : channel === 'whatsapp' ? 'bi-whatsapp' : 'bi-chat-dots'"></i>
                         Código enviado para <strong>{{ pending?.target || form.email }}</strong>.
                     </p>
 
@@ -489,7 +537,7 @@ const resendCode = async () => {
 
 .channel-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 10px;
 }
 

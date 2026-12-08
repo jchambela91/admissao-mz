@@ -89,6 +89,14 @@ export const useClientAuthStore = defineStore("clientAuth", () => {
         loading.value = true;
         try {
             const response = await api.post("/client-auth/register",formData);
+
+            // Cadastro com confirmação automática: o servidor devolve o
+            // token e a sessão fica logo iniciada.
+            if (response.data?.token) {
+                saveSession(response.data);
+                startInactivityTimer();
+            }
+
             return response.data;
         } finally {
             loading.value = false;

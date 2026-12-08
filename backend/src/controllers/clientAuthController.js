@@ -56,7 +56,8 @@ class ClientAuthController {
 
             const result = await clientRegistrationService.resend(
                 req.body?.identifier || req.body?.email || req.body?.phone,
-                req.body?.channel
+                req.body?.channel,
+                { whatsapp_phone: req.body?.whatsapp_phone }
             );
 
             return res.status(200).json(result);
