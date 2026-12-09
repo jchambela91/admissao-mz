@@ -767,7 +767,7 @@ onBeforeUnmount(clearPaymentTimers);
                             <span class="stat-icon green"><i class="bi bi-book"></i></span>
                             <div><strong>{{ subjects.length }}</strong><small>Disciplinas</small></div>
                         </article>
-                        <article class="stat-card" :class="{ unlocked: hasAccess }">
+                        <article v-if="hasAccess" class="stat-card" :class="{ unlocked: hasAccess }">
                             <span class="stat-icon amber"><i class="bi" :class="hasAccess ? 'bi-unlock-fill' : 'bi-lock-fill'"></i></span>
                             <div>
                                 <strong>{{ hasAccess ? "Activo" : priceLabel }}</strong>
@@ -780,166 +780,9 @@ onBeforeUnmount(clearPaymentTimers);
                     </section>
 
                     <!-- ============================ -->
-                    <!-- PAYWALL                      -->
+                    <!-- ACESSO ACTIVO                -->
                     <!-- ============================ -->
-                    <section v-if="!hasAccess" class="paywall">
-                        <div class="paywall-copy">
-                            <span class="paywall-label"><i class="bi bi-lock-fill me-1"></i>CONTEÚDO BLOQUEADO</span>
-                            <h2>{{ accessExpired ? "Renove o acesso aos exames resolvidos" : "Desbloqueie os exames resolvidos" }}</h2>
-                            <p v-if="accessExpired">
-                                O seu acesso de 15 dias terminou. Renove por
-                                <strong>{{ priceLabel }}</strong> para voltar a descarregar os exames resolvidos.
-                            </p>
-                            <p v-else>
-                                <strong>{{ priceLabel }}</strong> abrem o painel completo por 15 dias.
-                                Durante esse período pode descarregar todos os exames publicados, sem limite de downloads.
-                            </p>
-
-                            <ul class="paywall-benefits">
-                                <li><i class="bi bi-check-circle-fill"></i> PDF de cada exame com a correcção</li>
-                                <li><i class="bi bi-check-circle-fill"></i> Downloads ilimitados durante 15 dias</li>
-                                <li><i class="bi bi-check-circle-fill"></i> Pague com M-Pesa ou e-Mola</li>
-                            </ul>
-                        </div>
-
-                        <div class="paywall-card">
-                            <div class="paywall-price">
-                                <small>Acesso por 15 dias</small>
-                                <strong>{{ priceLabel }}</strong>
-                                <span>Todos os exames resolvidos, downloads ilimitados</span>
-                            </div>
-
-                            <div v-if="paymentError" class="alert alert-danger py-2 small">{{ paymentError }}</div>
-
-                            <!-- ESCOLHA DA CARTEIRA -->
-                            <div class="wallet-grid">
-                                <button
-                                    type="button"
-                                    class="wallet-option"
-                                    :class="{ active: provider === 'mpesa' }"
-                                    :disabled="waiting || paying"
-                                    @click="provider = 'mpesa'"
-                                >
-                                    <span class="wallet-logo mpesa">M</span>
-                                    <span><strong>M-Pesa</strong><small>Confirme o pedido no telemóvel</small></span>
-                                    <i class="bi" :class="provider === 'mpesa' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="wallet-option"
-                                    :class="{ active: provider === 'emola' }"
-                                    :disabled="waiting || paying"
-                                    @click="provider = 'emola'"
-                                >
-                                    <span class="wallet-logo emola">e</span>
-                                    <span><strong>e-Mola</strong><small>Código de comerciante + comprovativo</small></span>
-                                    <i class="bi" :class="provider === 'emola' ? 'bi-check-circle-fill' : 'bi-circle'"></i>
-                                </button>
-                            </div>
-
-                            <div class="phone-field">
-                                <label for="solved-phone">Número {{ providerLabel }}</label>
-                                <div class="input-group">
-                                    <span class="input-group-text">+258</span>
-                                    <input
-                                        id="solved-phone"
-                                        v-model="payerPhone"
-                                        class="form-control"
-                                        type="tel"
-                                        inputmode="numeric"
-                                        maxlength="16"
-                                        placeholder="84 123 4567"
-                                        :disabled="waiting || paying"
-                                    >
-                                </div>
-                            </div>
-
-                            <div v-if="isManualProvider" class="simulation-note">
-                                <i class="bi bi-shop"></i>
-                                <span>
-                                    Pague por e-Mola para o código de comerciante
-                                    <strong>{{ emolaMerchantCode || "indicado pela equipa" }}</strong>
-                                    e introduza abaixo o código do comprovativo. O acesso abre depois da validação manual.
-                                </span>
-                            </div>
-
-                            <div v-if="isManualProvider" class="phone-field">
-                                <label for="solved-proof">Código do comprovativo e-Mola</label>
-                                <input
-                                    id="solved-proof"
-                                    v-model="proofReference"
-                                    class="form-control"
-                                    type="text"
-                                    maxlength="150"
-                                    placeholder="Ex.: 8A1B2C3D4E"
-                                    :disabled="waiting || paying"
-                                >
-                            </div>
-
-                            <div v-if="simulated && !isManualProvider" class="simulation-note">
-                                <i class="bi bi-info-circle"></i>
-                                <span>
-                                    <strong>Modo de teste.</strong>
-                                    A API de pagamento real ainda não está ligada: o pedido é simulado e o acesso
-                                    abre automaticamente após alguns segundos.
-                                </span>
-                            </div>
-
-                            <!-- A AGUARDAR CONFIRMAÇÃO -->
-                            <div v-if="waiting" class="waiting-box">
-                                <div class="waiting-head">
-                                    <span class="waiting-icon"><i class="bi bi-phone-vibrate"></i></span>
-                                    <div>
-                                        <strong>A aguardar confirmação</strong>
-                                        <small>{{ payment?.access?.payer_phone }}</small>
-                                    </div>
-                                </div>
-
-                                <p class="waiting-message">{{ payment?.message }}</p>
-
-                                <div v-if="simulated && !isManualProvider" class="waiting-progress">
-                                    <span :style="{ width: `${waitingProgress}%` }"></span>
-                                </div>
-
-                                <div class="waiting-foot">
-                                    <small>Referência: {{ payment?.access?.reference }}</small>
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        :disabled="simulated && !isManualProvider && countdown > 0"
-                                        @click="simulated && !isManualProvider ? confirmPayment() : checkStatus()"
-                                    >
-                                        {{ simulated && !isManualProvider ? `Já confirmei (${Math.max(countdown, 0)}s)` : "Verificar estado" }}
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- BOTÃO DE PAGAMENTO -->
-                            <button
-                                v-else
-                                type="button"
-                                class="pay-button"
-                                :class="provider"
-                                :disabled="paying"
-                                @click="pay"
-                            >
-                                <span v-if="paying" class="spinner-border spinner-border-sm me-2"></span>
-                                <i v-else class="bi bi-lock-fill me-2"></i>
-                                {{ accessExpired ? "Renovar por" : "Pagar" }} {{ priceLabel }} com {{ providerLabel }}
-                            </button>
-
-                            <p class="secure-note">
-                                <i class="bi bi-shield-lock"></i>
-                                O acesso só é liberado depois de o pagamento ser confirmado.
-                                Nunca introduza o seu PIN nesta página.
-                            </p>
-                        </div>
-                    </section>
-
-                    <!-- ============================ -->
-                    <!-- ACESSO ACTIVO                 -->
-                    <!-- ============================ -->
-                    <section v-else class="unlocked-bar">
+                    <section v-if="hasAccess" class="unlocked-bar">
                         <span class="unlocked-icon"><i class="bi bi-unlock-fill"></i></span>
                         <div>
                             <strong>Acesso activo</strong>
@@ -1042,7 +885,7 @@ onBeforeUnmount(clearPaymentTimers);
                                     </button>
 
                                     <button
-                                        v-else-if="hasAccess"
+                                        v-else
                                         type="button"
                                         class="unlock-action"
                                         :disabled="Boolean(pendingUnlockFor(group))"
@@ -1052,28 +895,24 @@ onBeforeUnmount(clearPaymentTimers);
                                         {{ pendingUnlockFor(group) ? "Aguarda validação" : `Desbloquear ${UNLOCK_PRICE} MT` }}
                                     </button>
 
-                                    <span v-else class="discipline-lock">
-                                        <i class="bi bi-lock-fill"></i>
-                                        Bloqueado
-                                    </span>
                                 </header>
 
-                                <p v-if="hasAccess && unlockFor(group)" class="unlock-note">
+                                <p v-if="unlockFor(group)" class="unlock-note">
                                     <i class="bi bi-check-circle-fill"></i>
                                     Desbloqueado até {{ unlockExpiry(group) || "ao fim da subscrição" }}.
                                 </p>
 
-                                <p v-else-if="hasAccess && pendingUnlockFor(group)" class="unlock-note pending">
+                                <p v-else-if="pendingUnlockFor(group)" class="unlock-note pending">
                                     <i class="bi bi-hourglass-split"></i>
                                     Pedido {{ pendingUnlockFor(group).reference }} · {{ pendingUnlockFor(group).amount }} MT.
                                     Aguarda validação do administrador.
                                 </p>
 
-                                <div v-if="hasAccess && unlockGroup === group.key" class="unlock-form">
+                                <div v-if="unlockGroup === group.key" class="unlock-form">
                                     <p>
                                         Pagamento único de <strong>{{ UNLOCK_PRICE }} MT</strong> para desbloquear
                                         <strong>{{ group.label }}</strong>. Depois da validação do admin, o download
-                                        fica aberto até ao fim da sua subscrição.
+                                        fica aberto.
                                     </p>
                                     <div class="unlock-fields">
                                         <select v-model="unlockProvider" class="form-select form-select-sm">

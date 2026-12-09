@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useClientAuthStore } from "../../stores/clientAuthStore.js";
 import logoAdmissao from "../../assets/logo-admissao.jpeg";
+import { trialClock, trialRemainingMs } from "../../utils/clientTrial.js";
 
 const router = useRouter();
 const route = useRoute();
@@ -10,6 +11,15 @@ const authStore = useClientAuthStore();
 const profileMenuOpen = ref(false);
 const activeSection = ref("");
 const clientName = computed(() => authStore.client?.name || "Aluno");
+
+// Demonstracao gratuita: mostra o tempo que falta.
+const trialLeft = ref("");
+let trialTimer = null;
+
+const updateTrial = () => {
+    const remaining = trialRemainingMs(authStore.client);
+    trialLeft.value = remaining > 0 ? trialClock(remaining) : "";
+};
 
 const active = (routeName) => route.name === routeName;
 
@@ -71,6 +81,9 @@ const logout = async () => {
 onMounted(async () => {
     document.addEventListener("click", handleClickOutside);
 
+    updateTrial();
+    trialTimer = window.setInterval(updateTrial, 1000);
+
     // Em páginas que não carregam o perfil (ex.: exames) o nome do
     // estudante ficaria vazio; garantimos aqui os dados da sessão.
     if (!authStore.client && authStore.token) {
@@ -82,6 +95,7 @@ onMounted(async () => {
     }
 });
 onBeforeUnmount(() => document.removeEventListener("click", handleClickOutside));
+onBeforeUnmount(() => { if (trialTimer) window.clearInterval(trialTimer); });
 </script>
 
 <template>
@@ -113,6 +127,18 @@ onBeforeUnmount(() => document.removeEventListener("click", handleClickOutside))
                     </RouterLink>
                     <RouterLink :to="{ name: 'ClientCv' }" class="client-nav-link" :class="{ active: active('ClientCv') }">
                         <i class="bi bi-file-earmark-person"></i><span>CV</span>
+                    </RouterLink>
+
+                    <!-- Contador da demonstração: entre o link CV e as notificações. -->
+                    <RouterLink
+                        v-if="trialLeft"
+                        :to="{ name: 'ClientSubscription' }"
+                        class="client-trial"
+                        title="Tempo de demonstração gratuita"
+                        aria-label="Tempo de demonstração"
+                    >
+                        <i class="bi bi-hourglass-split"></i>
+                        <span class="client-trial-time">{{ trialLeft }}</span>
                     </RouterLink>
                 </nav>
 
@@ -147,6 +173,15 @@ onBeforeUnmount(() => document.removeEventListener("click", handleClickOutside))
             <RouterLink :to="{ name: 'ClientResults' }" class="client-nav-link"><i class="bi bi-trophy"></i><span>Resultados</span></RouterLink>
             <RouterLink :to="{ name: 'ClientScholarships' }" class="client-nav-link"><i class="bi bi-award"></i><span>Bolsas</span></RouterLink>
             <RouterLink :to="{ name: 'ClientCv' }" class="client-nav-link"><i class="bi bi-file-earmark-person"></i><span>CV</span></RouterLink>
+            <RouterLink
+                v-if="trialLeft"
+                :to="{ name: 'ClientSubscription' }"
+                class="client-trial"
+                title="Tempo de demonstração gratuita"
+            >
+                <i class="bi bi-hourglass-split"></i>
+                <span class="client-trial-time">{{ trialLeft }}</span>
+            </RouterLink>
         </nav>
     </header>
 </template>
@@ -208,6 +243,26 @@ onBeforeUnmount(() => document.removeEventListener("click", handleClickOutside))
 .client-nav-link:hover, .client-nav-link.active { color: #205c82; background: #e8f3fa; }
 .client-nav-link.active i { color: #1682b7; }
 
+.client-trial {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #f0d9a8;
+    border-radius: 999px;
+    padding: 7px 11px;
+    color: #8a5a09;
+    background: #fdf6e7;
+    font-size: .74rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.client-trial:hover { color: #7a4f08; background: #fbeccd; }
+
+.client-header-nav .client-trial { margin-left: 6px; font-size: .79rem; }
+.client-trial-time { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+
 .client-notification {
     position: relative;
     display: grid;
@@ -245,6 +300,7 @@ onBeforeUnmount(() => document.removeEventListener("click", handleClickOutside))
     .client-header-nav { display: none; }
     .client-header-actions { gap: 7px; }
     .client-profile-copy, .client-profile-button > .bi { display: none; }
+    .client-header-mobile-nav .client-trial { flex: 0 0 auto; padding: 7px 10px; font-size: .74rem; }
     .client-header-mobile-nav { display: flex; gap: 3px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: thin; }
     .client-header-mobile-nav .client-nav-link { flex: 0 0 auto; }
 }

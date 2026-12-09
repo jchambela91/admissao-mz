@@ -17,6 +17,7 @@ import {
     getSubscriptionSnapshot,
     hasStudyAccess
 } from "../utils/clientSubscription.js";
+import { clearTrial, isTrialActive } from "../utils/clientTrial.js";
 
 // ======================================================
 // ADMIN
@@ -593,6 +594,9 @@ router.beforeEach(async (to) => {
             idleMs: CLIENT_IDLE_MS
         });
 
+    const clientSession =
+        JSON.parse(localStorage.getItem(SESSION_KEYS.client.user) || "null");
+
 
     // ==============================================
     // ROTAS ADMINISTRATIVAS
@@ -662,7 +666,10 @@ router.beforeEach(async (to) => {
         try {
             const summary = await getSubscriptionSnapshot();
 
-            if (!hasStudyAccess(summary?.subscription?.status)) {
+            if (hasStudyAccess(summary?.subscription?.status)) {
+                // Subscricao paga: a demonstracao ja nao e necessaria.
+                clearTrial();
+            } else if (!isTrialActive(clientSession)) {
                 return {
                     name: "ClientSubscription",
                     query: { blocked: "1" }
