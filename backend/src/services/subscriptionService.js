@@ -202,7 +202,22 @@ class SubscriptionService {
         if (!client) throw new Error("Aluno não encontrado.");
         const plan = await this.getActivePlan();
         const state = subscriptionState(client);
-        const attempts = await ExamAttempt.count({ where: { client_id: client.id } });
+        // Tentativas canceladas nao contam: nao gastam a primeira gratuita.
+        const attempts = await ExamAttempt.count({
+            where: {
+                client_id: client.id,
+                status: { [Op.ne]: "cancelled" }
+            }
+        });
+
+        // Tentativas terminadas (submetidas ou de tempo esgotado):
+        // sao estas que gastam a tentativa gratuita.
+        const completedAttempts = await ExamAttempt.count({
+            where: {
+                client_id: client.id,
+                status: { [Op.in]: ["submitted", "expired"] }
+            }
+        });
         const plans = await this.listPlans();
         const pendingPayment = await SubscriptionPayment.findOne({
             where: { client_id: client.id, status: "pending" },
@@ -220,7 +235,8 @@ class SubscriptionService {
             plans,
             pending_payment: pendingPayment,
             attempts: {
-                total: attempts
+                total: attempts,
+                completed: completedAttempts
             },
             payment_providers: {
                 mpesa: {

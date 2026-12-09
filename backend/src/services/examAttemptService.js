@@ -11,6 +11,7 @@ import {
     Subject
 } from "../models/index.js";
 import sequelize from "../config/database.js";
+import { subscriptionState } from "./subscriptionService.js";
 import { Op } from "sequelize";
 
 
@@ -52,6 +53,34 @@ class ExamAttemptService {
                     await activeAttempt.update({ status: "expired" }, { transaction });
                 } else {
                     throw new Error("Você já possui uma tentativa em andamento para este exame");
+                }
+            }
+
+            // Regra de cobranca: a primeira tentativa e gratuita.
+            // Da segunda em diante e preciso uma subscricao activa.
+            const subscription = subscriptionState(client);
+
+            if (
+                subscription.status !== "active" &&
+                subscription.status !== "expiring_soon"
+            ) {
+                const usedAttempts = await ExamAttempt.count({
+                    where: {
+                        client_id: clientId,
+                        status: { [Op.ne]: "cancelled" }
+                    },
+                    transaction
+                });
+
+                if (usedAttempts >= 1) {
+                    const error = new Error(
+                        "A sua tentativa gratuita ja foi usada. Escolha um plano de subscricao para continuar a fazer exames."
+                    );
+
+                    error.code = "subscription_required";
+                    error.statusCode = 403;
+
+                    throw error;
                 }
             }
 

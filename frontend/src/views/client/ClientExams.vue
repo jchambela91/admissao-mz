@@ -171,6 +171,26 @@ const startExam = async (exam) => {
     } catch (error) {
         console.error("Erro ao iniciar exame:", error);
 
+        // A primeira tentativa e gratuita; ao iniciar outra, o
+        // servidor pede a subscricao. O bloqueio fica aqui, no
+        // clique de iniciar, e nao nas outras paginas do painel.
+        if (error.response?.data?.code === "subscription_required") {
+            const goToPlans = window.confirm(
+                (error.response?.data?.message ||
+                    "Ja usou a tentativa gratuita de exame.") +
+                "\n\nVer os planos de subscricao agora?"
+            );
+
+            if (goToPlans) {
+                router.push({
+                    name: "ClientSubscription",
+                    query: { blocked: "1" }
+                });
+            }
+
+            return;
+        }
+
         errorMessage.value =
             error.response?.data?.message ||
             "Não foi possível iniciar o exame.";

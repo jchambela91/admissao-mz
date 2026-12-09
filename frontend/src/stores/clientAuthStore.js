@@ -2,7 +2,6 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 
 import api from "../services/api.js";
-import { startTrial } from "../utils/clientTrial.js";
 import {
     CLIENT_IDLE_MS,
     SESSION_KEYS,
@@ -96,8 +95,6 @@ export const useClientAuthStore = defineStore("clientAuth", () => {
             if (response.data?.token) {
                 saveSession(response.data);
                 startInactivityTimer();
-                // Demonstracao de 60 minutos a partir do cadastro.
-                startTrial(response.data.client);
             }
 
             return response.data;
@@ -118,7 +115,6 @@ export const useClientAuthStore = defineStore("clientAuth", () => {
 
             saveSession(response.data);
             startInactivityTimer();
-            startTrial(response.data.client);
 
             return response.data;
         } finally {

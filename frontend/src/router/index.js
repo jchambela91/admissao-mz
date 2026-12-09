@@ -17,7 +17,6 @@ import {
     getSubscriptionSnapshot,
     hasStudyAccess
 } from "../utils/clientSubscription.js";
-import { clearTrial, isTrialActive } from "../utils/clientTrial.js";
 
 // ======================================================
 // ADMIN
@@ -171,8 +170,7 @@ const routes = [
         component: ClientDashboard,
 
         meta: {
-            requiresClientAuth: true,
-            requiresSubscription: true
+            requiresClientAuth: true
         }
     },
 
@@ -262,9 +260,10 @@ const routes = [
         component: () =>
             import("../views/client/ClientExams.vue"),
 
+        // A lista fica aberta. O bloqueio acontece so quando o aluno
+        // tenta iniciar um exame depois da tentativa gratuita.
         meta: {
-            requiresClientAuth: true,
-            requiresSubscription: true
+            requiresClientAuth: true
         }
     },
 
@@ -325,9 +324,10 @@ const routes = [
         component: () =>
             import("../views/client/ClientExamRunner.vue"),
 
+        // A execucao fica aberta para o aluno terminar a tentativa
+        // que ja comecou; o servidor decide quem pode comecar outra.
         meta: {
-            requiresClientAuth: true,
-            requiresSubscription: true
+            requiresClientAuth: true
         }
     },
 
@@ -666,10 +666,7 @@ router.beforeEach(async (to) => {
         try {
             const summary = await getSubscriptionSnapshot();
 
-            if (hasStudyAccess(summary?.subscription?.status)) {
-                // Subscricao paga: a demonstracao ja nao e necessaria.
-                clearTrial();
-            } else if (!isTrialActive(clientSession)) {
+            if (!hasStudyAccess(summary?.subscription?.status)) {
                 return {
                     name: "ClientSubscription",
                     query: { blocked: "1" }

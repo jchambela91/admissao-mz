@@ -42,10 +42,12 @@ class ExamAttemptController {
             console.error(error);
 
             return res
-                .status(400)
+                .status(error.statusCode || 400)
                 .json({
 
                     success: false,
+
+                    code: error.code || null,
 
                     message:
                         error.message
