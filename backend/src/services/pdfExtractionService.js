@@ -148,7 +148,7 @@ class PdfExtractionService {
         // match anterior). Aceita-se também fim de
         // linha ("… D. E." sem espaço final).
         const inlineMarkers =
-            /(?:^|\s)([A-Ea-e])\s*[.):](?=\s|$)/g;
+            /(?:^|\s)([A-Ea-e])\s*[.):](?=\s|$|\d)/g;
 
         // "12. C" -> gabarito misturado no PDF
         const bareAnswer =
@@ -217,6 +217,8 @@ class PdfExtractionService {
 
         let current = null;
         let lastNumber = 0;
+        let listIndex = 0;
+        const chemistry = /qu[ií]mica/i.test((text || "").slice(0, 1500));
 
         // Se a linha anterior era uma alternativa,
         // uma linha nova de texto pode ser o enunciado
@@ -228,8 +230,16 @@ class PdfExtractionService {
         // emendadas -> [{letter, text}, ...] ou null
         const splitInline = (line) => {
 
-            const matches =
-                [...line.matchAll(inlineMarkers)];
+            const matches = [...line.matchAll(inlineMarkers)];
+            // Em "E. d) e (c)", o d) refere-se ao enunciado. Pode vir
+            // imediatamente após outra alternativa ou numa linha própria.
+            const last = matches.at(-1);
+            const previous = matches.at(-2);
+            if (previous && /[a-e]\)$/.test(last[0]) &&
+                last[1].toUpperCase() < previous[1].toUpperCase() &&
+                !line.slice(previous.index + previous[0].length, last.index).trim()) {
+                matches.pop();
+            }
 
             if (matches.length < 2) {
                 return null;
@@ -338,6 +348,13 @@ class PdfExtractionService {
                     digitAt > 0 &&
                     (sequential || restart)
                 ) {
+                    // Em "A. 1 Coulomb." e "B. 2 Faraday.", o número
+                    // inicia a resposta. Protege também opções em linha
+                    // sem impedir "E. Haeckel. 2 Em que ...".
+                    const beforeNumber = line.slice(0, digitAt);
+                    if (/(?:^|\s)[A-Ea-e]\s*[.):]\s*$/.test(beforeNumber)) {
+                        continue;
+                    }
 
                     // GUARDA: o resto não pode ser a
                     // CONTINUAÇÃO de uma lista de
@@ -393,6 +410,21 @@ class PdfExtractionService {
 
             const bareNumber =
                 line.match(/^(\d{1,3})[.)\-–:]?$/);
+
+            // O pdf-parse pode devolver o índice de CH₄ ou de H₂O
+            // numa linha isolada. Não o interpretar como nova pergunta.
+            if (chemistry && current && /^\d{1,2}$/.test(line)) {
+                const option = current.options.at(-1);
+                const field = option ? "option_text" : "statement";
+                const target = option || current;
+                const nextQuestion = option && Number(line) === lastNumber + 1 &&
+                    /^[A-ZÀ-Ý][a-zà-ÿ]+\s/.test((queue.find(raw => raw.trim()) || "").trim());
+                if (!nextQuestion && /(?:^|[\s(])\d*(?:[A-Z][a-z]?){1,6}$/.test(target[field])) {
+                    target[field] += line;
+                    lastWasOption = false;
+                    continue;
+                }
+            }
 
             let match = null;
 
@@ -460,6 +492,17 @@ class PdfExtractionService {
                     continue;
                 }
 
+
+                // Algumas questões enumeram exemplos 1., 2., 3. entre
+                // a introdução e a primeira opção de resposta.
+                if (current && !current.options.length && /^\d+[.)]\s/.test(line) &&
+                    ((number === 1 && current.statement.endsWith(":")) ||
+                     (listIndex && number === listIndex + 1))) {
+                    current.statement += " " + line;
+                    listIndex = number;
+                    continue;
+                }
+                listIndex = 0;
 
                 // Separador vertical do enunciado:
                 // "2. | Considere uma reacção..."
@@ -806,6 +849,66 @@ class PdfExtractionService {
                 question.statement.length >= 15
         );
 
+    }
+
+
+    // Analisa o texto antes de criar ou alterar registos. A ausência de
+    // campos na capa, por si só, não obriga a executar OCR.
+    inspectExam(cover, original = cover) {
+        const text = (cover.text || "").trim();
+        const questions = this.extractQuestions(text);
+        const count = questions.length;
+        const total = original.totalQuestions ?? cover.totalQuestions;
+        const optionPattern =
+            /alternativas\s+por\s+quest[ãa]o\s*:\s*\|?\s*([2-5])\b/i;
+        const options = Number(original.head?.match(optionPattern)?.[1] ??
+            cover.head?.match(optionPattern)?.[1]);
+
+        // Algumas digitalizações têm milhares de caracteres de OCR
+        // corrompido e só duas ou três questões reconhecíveis.
+        const sparse = !total && text.length > 6000 && count * 2000 < text.length;
+        if (sparse || !questions.some(q => q.options.length >= 2)) {
+            return {
+                count, needsOcr: true,
+                error: `Leitura insuficiente (${count} questões). Reveja o texto do PDF.`
+            };
+        }
+
+        const skipped = new Set([...text.matchAll(
+            /^\s*(\d{1,3})[.)]?\s+PASSE PARA A PERGUNTA SEGUINTE/gim
+        )].map(match => Number(match[1])));
+        const numbers = new Set(questions.map(q => q.question_number));
+        if (numbers.size !== count || [...skipped].some(n => numbers.has(n))) {
+            return { count, error: "Numeração ambígua no PDF. Reveja as questões." };
+        }
+        if (total && count !== total && count + skipped.size !== total) {
+            return {
+                count,
+                error: `Foram lidas ${count} questões. A capa indica ${total} e há ${skipped.size} ` +
+                    "instruções para saltar perguntas. Confira o PDF."
+            };
+        }
+        const incomplete = questions.find(q =>
+            q.options.length < 2 || (options && q.options.length !== options) ||
+            q.options.some(o => !o.option_text?.trim())
+        );
+        if (incomplete) {
+            return {
+                count,
+                error: `Alternativas incompletas na questão ${incomplete.question_number}. ` +
+                    "Reveja o enunciado antes de importar."
+            };
+        }
+
+        const sequence = [...numbers, ...skipped].sort((a, b) => a - b);
+        const gap = sequence.some((n, i) => i > 0 && n !== sequence[i - 1] + 1);
+        if (gap && original !== cover) {
+            return { count, error: "Numeração incompleta após o OCR. Confira a digitalização." };
+        }
+        return {
+            count, needsOcr: false,
+            warning: gap ? "Numeração com saltos. Confira o enunciado e o gabarito." : null
+        };
     }
 
 
