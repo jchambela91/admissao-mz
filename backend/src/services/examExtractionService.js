@@ -19,7 +19,7 @@ class ExamExtractionService {
     // START EXTRACTION
     // ==================================================
 
-    async start(examId,documentId){
+    async start(examId, documentId, pairedAnswers = null) {
         const exam = await Exam.findByPk(examId);
 
         if(!exam){
@@ -110,7 +110,7 @@ class ExamExtractionService {
         // até "completed" ou "failed".
         // ==============================================
 
-        this.runExtraction(job, exam, document)
+        this.runExtraction(job, exam, document, null, pairedAnswers)
             .catch(async (error) => {
 
                 console.error(
@@ -156,12 +156,12 @@ class ExamExtractionService {
     // RUN EXTRACTION (em segundo plano)
     // ==================================================
 
-    async runExtraction(job, exam, document, verifiedPdf) {
+    async runExtraction(job, exam, document, verifiedPdf, pairedAnswers = null) {
 
         // O OCR local conserva o original em imagem. Usar exactamente o
         // texto validado no lote, sem tentar reler a imagem como texto.
         const { text, pages, totalQuestions } = verifiedPdf ??
-            await readStoredExam(locateDocument(document), exam.year);
+            await readStoredExam(locateDocument(document), exam.year, pairedAnswers);
 
 
         const questions =

@@ -106,7 +106,7 @@ export function checkYear(cover, year) {
 
 // O texto de uma digitalização pode ser longo e só permitir recuperar
 // uma parte da prova. Manter os dados da capa mesmo se o OCR os perder.
-export async function readStoredExam(filePath, year) {
+export async function readStoredExam(filePath, year, pairedAnswers = null) {
     let original;
     try {
         original = await readCover(filePath);
@@ -116,7 +116,7 @@ export async function readStoredExam(filePath, year) {
     }
     checkYear(original, year);
     let cover = original;
-    let check = PdfExtractionService.inspectExam(cover);
+    let check = PdfExtractionService.inspectExam(cover, original, pairedAnswers);
     if (check.needsOcr) {
         cover = await readCover(filePath, await readPhoto(filePath));
         checkYear(cover, year);

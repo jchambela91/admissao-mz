@@ -931,7 +931,7 @@ class PdfExtractionService {
 
     // Analisa o texto antes de criar ou alterar registos. A ausência de
     // campos na capa, por si só, não obriga a executar OCR.
-    inspectExam(cover, original = cover) {
+    inspectExam(cover, original = cover, pairedAnswers = null) {
         const text = (cover.text || "").trim();
         const questions = this.extractQuestions(text);
         const count = questions.length;
@@ -1007,7 +1007,19 @@ class PdfExtractionService {
         if (irregular) {
             warnings.push(`Confira as letras das opções na questão ${irregular.question_number}.`);
         }
-        return { count, needsOcr: gap || Boolean(irregular), warning: warnings.join(" ") || null };
+        // Nalguns PDFs de treino o total da capa conta apenas as questões
+        // cotadas. Só conservar a leitura com saltos se a chave enviada no
+        // mesmo pedido confirmar cada número e opção. A revisão mantém o aviso.
+        const confirmed = gap && original === cover && count === total && options &&
+            pairedAnswers && typeof pairedAnswers === "object" && !Array.isArray(pairedAnswers) &&
+            Object.keys(pairedAnswers).length === count &&
+            questions.every((q, i) =>
+                (!i || q.question_number > questions[i - 1].question_number) &&
+                q.options.some(o => o.option_letter === pairedAnswers[q.question_number]));
+        return {
+            count, needsOcr: (gap && !confirmed) || Boolean(irregular),
+            warning: warnings.join(" ") || null
+        };
     }
 
 

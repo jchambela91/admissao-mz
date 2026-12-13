@@ -146,3 +146,24 @@ test("o painel conta em lote os números válidos das revisões sem total", asyn
     await service.findAll();
     assert.equal(query.mock.callCount(), 1);
 });
+
+test("a chave individual tem de confirmar todos os números e todas as letras antes de dispensar OCR", async t => {
+    const text = cover.replace("40", "39") + range(40, 41)
+        .filter(n => n !== 78).map(block).join("\n");
+    const key = Object.fromEntries(range(40, 41).filter(n => n !== 78).map(n => [n, "B"]));
+    const pdf = { text, head: text.slice(0, 300), totalQuestions: 39 };
+    t.mock.method(reader, "readPdf", async () => ({ text, pages: 4 }));
+    t.mock.method(reader, "readPhoto", () => assert.fail("Não deve substituir o texto por uma fotografia"));
+    const saved = await readStoredExam("simulado.pdf", 2025, key);
+    assert.deepEqual(numberGaps(reader.extractQuestions(saved.text)), [78]);
+    assert.match(reader.inspectExam(pdf, pdf, key).warning, /saltos/);
+    const shifted = { ...key, 78: "A" };
+    delete shifted[79];
+    for (const invalid of [shifted, null, { ...key, 78: "D" }, { ...key, 41: "F" }, {}]) {
+        assert.equal(reader.inspectExam(pdf, pdf, invalid).needsOcr, true);
+    }
+    const badCover = { ...pdf, totalQuestions: 40 };
+    assert.equal(reader.inspectExam(badCover, badCover, key).needsOcr, true);
+    const missingOption = { ...pdf, text: text.replace("E. Ampere", "") };
+    assert.equal(reader.inspectExam(missingOption, missingOption, key).needsOcr, true);
+});
