@@ -243,11 +243,39 @@
                                 <article v-if="activeQuestion" aria-live="polite">
                                     <h5>Questão {{ displayQuestionNumber(activeQuestionIndex) }}</h5>
                                     <p class="text-statement">{{ activeQuestion.question?.statement || "Enunciado em falta. Contacte o suporte." }}</p>
-                                    <p v-for="option in activeQuestionOptions" :key="option.id">
+                                    <button v-for="option in activeQuestionOptions" :key="option.id"
+                                            type="button" class="answer-option w-100 text-start mb-2"
+                                            :class="{selected: selectedFor(activeQuestion) === option.id}"
+                                            :aria-pressed="selectedFor(activeQuestion) === option.id"
+                                            @click="selectOption(activeQuestion, option)">
                                         <strong>{{ option.option_letter }}.</strong> {{ option.option_text || "Alternativa sem texto" }}
-                                    </p>
+                                    </button>
                                 </article>
                                 <p v-else>Nenhuma questão disponível nesta prova.</p>
+                            </div>
+                            <div v-if="activeQuestion && activeQuestionOptions.length" class="document-responses">
+                                <button type="button" aria-label="Pergunta anterior" :disabled="!hasPreviousQuestion"
+                                    @click="goToQuestion(activeQuestionIndex - 1)">‹</button>
+                                <strong aria-live="polite">N.º {{ displayQuestionNumber(activeQuestionIndex) }}</strong>
+                            <div
+                                class="answer-letter-row"
+                                role="group"
+                                :aria-label="`Resposta da questão ${displayQuestionNumber(activeQuestionIndex)}`"
+                            >
+                                <button
+                                    v-for="option in activeQuestionOptions"
+                                    :key="`letter-${option.id}`"
+                                    type="button"
+                                    class="answer-letter-button"
+                                    :class="{ selected: selectedFor(activeQuestion) === option.id }"
+                                    :aria-pressed="selectedFor(activeQuestion) === option.id"
+                                    :aria-label="`Questão ${displayQuestionNumber(activeQuestionIndex)}, alternativa ${option.option_letter}`"
+                                    :title="option.option_text || `Alternativa ${option.option_letter}`"
+                                    @click="selectOption(activeQuestion, option)"
+                                >{{ option.option_letter }}</button>
+                            </div>
+                                <button type="button" aria-label="Pergunta seguinte" :disabled="!hasNextQuestion"
+                                    @click="goToQuestion(activeQuestionIndex + 1)">›</button>
                             </div>
                             <div v-if="pdfPageCount" class="pdf-sync-caption" :class="{ 'pdf-sync-warning': !pdfOverlayReady }">
                                 <i :class="pdfOverlayReady ? 'bi bi-link-45deg' : 'bi bi-info-circle'"></i>
@@ -311,7 +339,7 @@
                                 <i class="bi bi-link-45deg"></i>
                                 <div>
                                     <strong>{{ syncEnabled ? 'Sincronização activa' : 'Sincronização pausada' }}</strong>
-                                    <small>{{ pdfOverlayReady ? 'Ao seleccionar uma resposta ou navegar pelas questões, os dois painéis acompanham a mesma questão.' : 'Não foi possível alinhar automaticamente todas as alternativas. Pode usar as bolinhas detectadas e completar as restantes abaixo.' }}</small>
+                                    <small>{{ pdfOverlayReady ? 'Ao seleccionar uma resposta ou navegar pelas questões, os dois painéis acompanham a mesma questão.' : 'Escolha o número da questão e marque uma letra na barra junto à prova. As figuras continuam no PDF.' }}</small>
                                 </div>
                                 <button class="sync-toggle" :class="{ enabled: syncEnabled }" type="button" role="switch" :aria-checked="syncEnabled" aria-label="Activar sincronização" @click="syncEnabled = !syncEnabled"><span></span></button>
                             </div>
@@ -353,7 +381,7 @@
                             <header class="answer-options-header">
                                 <div>
                                     <h6><i class="bi bi-ui-radios me-2"></i>Questão {{ displayQuestionNumber(activeQuestionIndex) }}</h6>
-                                    <small>Toque numa letra para responder.</small>
+                                    <small>Pode responder aqui ou na barra junto à prova.</small>
                                 </div>
                                 <button
                                     type="button"
@@ -370,23 +398,6 @@
                                     @click="goToQuestion(activeQuestionIndex + 1)"
                                 ><i class="bi bi-chevron-right"></i></button>
                             </header>
-                            <div
-                                class="answer-letter-row"
-                                role="group"
-                                :aria-label="`Resposta da questão ${displayQuestionNumber(activeQuestionIndex)}`"
-                            >
-                                <button
-                                    v-for="option in activeQuestionOptions"
-                                    :key="`letter-${option.id}`"
-                                    type="button"
-                                    class="answer-letter-button"
-                                    :class="{ selected: selectedFor(activeQuestion) === option.id }"
-                                    :aria-pressed="selectedFor(activeQuestion) === option.id"
-                                    :aria-label="`Questão ${displayQuestionNumber(activeQuestionIndex)}, alternativa ${option.option_letter}`"
-                                    :title="option.option_text || `Alternativa ${option.option_letter}`"
-                                    @click="selectOption(activeQuestion, option)"
-                                >{{ option.option_letter }}</button>
-                            </div>
                             <p
                                 v-if="!activeQuestionOptions.length"
                                 class="answer-options-empty"
@@ -587,6 +598,7 @@ import {
 } from "vue-router";
 
 import api from "../../services/api.js";
+import { answerSaves } from "../../utils/answerSaves.js";
 import { answersForQuestions } from "../../utils/attemptAnswers.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline";
@@ -658,6 +670,9 @@ const router =
 const attempt = ref(null);
 const questions = ref([]);
 const activeQuestionIndex = ref(0);
+const printedOffset = ref(0);
+let originalPdf = null;
+let navigationTop = null;
 
 // Mostra sempre o número impresso no enunciado. Alguns exames
 // saltam números (a Química 2019 não tem 8, 21, 53 nem 59),
@@ -672,7 +687,7 @@ const displayQuestionNumber = (index) => {
     const number = Number(question.question_number);
 
     return Number.isInteger(number) && number > 0
-        ? number
+        ? number + printedOffset.value
         : index + 1;
 };
 const pdfViewportRef = ref(null);
@@ -735,7 +750,7 @@ const pdfOverlayTargets = computed(() =>
     pdfPages.value.flatMap(page => page.targets || [])
 );
 
-const pdfOverlayCount = computed(() => pdfOverlayTargets.value.length);
+
 
 const questionHasCompletePdfOverlay = (question) => {
     const options = question.question?.options || [];
@@ -763,10 +778,8 @@ const pdfOverlayMessage = computed(() => {
     if (pdfOverlayReady.value) {
         return "Alternativas detectadas no PDF e sincronizadas com as respostas.";
     }
-    if (questionsWithOverlay.value < questions.value.length) {
-        return `Alternativas localizadas no PDF em ${questionsWithOverlay.value} de ${questions.value.length} questões; as restantes respondem-se no painel de respostas.`;
-    }
-    return `Alternativas localizadas em todas as questões (${pdfOverlayCount.value} posições); algumas sem a letra completa no PDF.`;
+    if (!questionsWithOverlay.value) return "Escolha a questão e responda na barra de letras. Consulte as figuras e fórmulas no PDF.";
+    return "Se uma letra não estiver marcada no PDF, use a barra de respostas.";
 });
 
 const activeQuestion = computed(
@@ -872,6 +885,13 @@ const loadExamDocument =
         documentError.value = "";
         pdfPageCount.value = 0;
         pdfDocumentInstance = null;
+        pdfResizeObserver?.disconnect();
+        originalPdf = null;
+        pdfPages.value = [];
+        pdfAlternativeGroupsByPage = null;
+        printedOffset.value = 0;
+        navigationTop = null;
+        activePdfPage.value = 1;
 
         if (pdfFallbackUrl.value) {
             URL.revokeObjectURL(pdfFallbackUrl.value);
@@ -917,6 +937,7 @@ const loadExamDocument =
             }
 
             receivedPdf = true;
+            originalPdf = receivedBlob;
 
             ensurePdfWorker();
 
@@ -1048,22 +1069,18 @@ const renderPdfPages = async () => {
             ) {
                 const page = await pdfDocumentInstance.getPage(pageNumber);
                 const baseViewport = page.getViewport({ scale: 1 });
-                const textContent = await page.getTextContent();
-                pdfAlternativeGroupsByPage.push({
-                    groups: detectAlternativeGroups(
-                        textContent.items,
-                        baseViewport,
-                        pdfjsLib.Util
-                    ),
-                    anchors: detectQuestionAnchors(
-                        textContent.items,
-                        baseViewport,
-                        pdfjsLib.Util,
-                        questions.value.map(
-                            question => Number(question.question_number)
-                        )
-                    )
-                });
+                // Uma fotografia sem texto ou uma página com fontes danificadas
+                // continua a ter um enunciado que se pode ler e responder.
+                let groups = [], anchors = [], indexOnly = false;
+                try {
+                    const { items } = await page.getTextContent();
+                    groups = detectAlternativeGroups(items, baseViewport, pdfjsLib.Util);
+                    anchors = detectQuestionAnchors(items, baseViewport, pdfjsLib.Util);
+                    indexOnly = items.some(i => /Admissão MZ.*Simulado de admissão/i.test(i.str));
+                } catch (error) {
+                    console.warn("Página sem posições de resposta", pageNumber, error);
+                }
+                pdfAlternativeGroupsByPage.push({ groups, anchors, indexOnly });
             }
         }
 
@@ -1095,6 +1112,8 @@ const renderPdfPages = async () => {
             pages: pageData.map((page, index) => ({
                 pageNumber: page.number,
                 pageWidth: page.width,
+                pageHeight: page.height,
+                indexOnly: pdfAlternativeGroupsByPage[index].indexOnly,
                 scaleFactor: page.scaleFactor,
                 groups: questionGroupsByPage[index],
                 anchors: page.anchors
@@ -1104,8 +1123,10 @@ const renderPdfPages = async () => {
 
         pageData.forEach((page, index) => {
             page.targets = placed[index]?.targets || [];
+            page.positions = placed[index]?.positions || [];
         });
 
+        printedOffset.value = placed[0]?.offset || 0;
         pdfPages.value = pageData;
         await nextTick();
 
@@ -1127,8 +1148,12 @@ const renderPdfPages = async () => {
             }).promise;
         }
 
-        activePdfPage.value = 1;
     } catch (err) {
+        pdfResizeObserver?.disconnect();
+        pdfPageCount.value = 0;
+        pdfPages.value = [];
+        pdfDocumentInstance = null;
+        if (originalPdf && !pdfFallbackUrl.value) pdfFallbackUrl.value = URL.createObjectURL(originalPdf);
         console.error("Erro ao desenhar as páginas do PDF:", err);
         documentError.value = "Não foi possível desenhar este PDF no painel.";
     } finally {
@@ -1253,93 +1278,32 @@ const stopTimer =
 // SELECT OPTION (checkbox — escolha única)
 // ======================================================
 
-const selectOption =
-    async (question, option) => {
-
-        if (
-            submitting.value ||
-            submitted.value
-        ) {
-
-            return;
-
+const saves = answerSaves();
+let errorTimer;
+const selectOption = async (question, option) => {
+    if (submitting.value || submitted.value || !question?.id || option?.id == null) return;
+    const id = question.id;
+    const previous = answers.value[id];
+    const answer = { exam_question_id: id, selected_option_id: option.id };
+    answers.value[id] = answer;
+    saving.value = true;
+    await saves.save(id, previous, answer, async payload => {
+        const response = await api.post(`/student-answers/${attemptId}/answer`, payload);
+        if (response.data?.auto_cancelled) {
+            stopTimer();
+            window.alert(response.data.message || "O limite desta tentativa foi atingido.");
+            router.replace({ name: "ClientDashboard" });
         }
-
-
-        if (!question?.id) {
-            return;
-        }
-
-
-        const previous = answers.value[question.id];
-        /* Interface imediata */
-        answers.value = {
-
-            ...answers.value,
-
-            [question.id]: {
-
-                ...(answers.value[question.id] || {}),
-
-                exam_question_id:
-                    question.id,
-
-                selected_option_id:
-                    option.id
-
-            }
-
-        };
-
-
-        /* Guardado em segundo plano */
-        saving.value = true;
-        saveError.value = "";
-
-
-        try {
-
-            const response = await api.post(
-                `/student-answers/${attemptId}/answer`,
-                {
-                    exam_question_id:
-                        question.id,
-
-                    selected_option_id:
-                        option.id
-                }
-            );
-
-            if (response.data?.auto_cancelled) {
-                stopTimer();
-                window.alert(response.data.message || "O limite desta tentativa foi atingido.");
-                router.replace({ name: "ClientDashboard" });
-            }
-
-        } catch (err) {
-
-            if (answers.value[question.id]?.selected_option_id === option.id) {
-                if (previous) answers.value[question.id] = previous;
-                else delete answers.value[question.id];
-            }
-            console.error(err);
-
-            saveError.value =
-                err.response?.data?.message ||
-                "Não foi possível guardar a resposta.";
-
-            setTimeout(
-                () => { saveError.value = ""; },
-                4000
-            );
-
-        } finally {
-
-            saving.value = false;
-
-        }
-
-    };
+    }, (error, saved) => {
+        if (saved) answers.value[id] = saved;
+        else delete answers.value[id];
+        const number = Number(question.question_number) + printedOffset.value;
+        saveError.value = `Questão ${number} — ${error.response?.data?.message || "Não foi possível guardar a resposta. Tente outra vez."}`;
+        clearTimeout(errorTimer);
+        errorTimer = setTimeout(() => { saveError.value = ""; }, 6000);
+    });
+    saving.value = saves.size > 0;
+};
 
 
 const isQuestionAnswered =
@@ -1367,50 +1331,34 @@ const goToQuestion =
 
 const scrollPdfToQuestion = (index) => {
     const container = pdfViewportRef.value;
-    const target = pdfOverlayTargets.value.find(item => item.questionIndex === index && item.letter === "A")
-        || pdfOverlayTargets.value.find(item => item.questionIndex === index);
+    const target = pdfPages.value.flatMap(p => p.positions).find(p => p.questionIndex === index);
     if (!container || !target) return;
-
-    const pageElement = container.querySelector(`[data-pdf-page="${target.pageNumber}"]`);
-    if (!pageElement) return;
-
+    const page = container.querySelector(`[data-pdf-page="${target.pageNumber}"]`);
+    if (!page) return;
     activePdfPage.value = target.pageNumber;
-    container.scrollTo({
-        top: pageElement.offsetTop + target.y - 90,
-        behavior: "smooth"
-    });
+    // Não saltar ao início da mesma página em cada mudança de alínea.
+    if (target.indexOnly && page.offsetTop <= container.scrollTop + 16 &&
+        page.offsetTop + page.offsetHeight > container.scrollTop + 16) return;
+    container.scrollTop = Math.max(0, page.offsetTop + target.y - 16);
+    navigationTop = container.scrollTop;
 };
-
 
 const handlePdfScroll = () => {
     const container = pdfViewportRef.value;
-    if (!container || !pdfOverlayTargets.value.length) return;
-
-    const anchor = container.scrollTop + Math.min(150, container.clientHeight * 0.28);
-    const visiblePage = pdfPages.value
-        .map(page => ({
-            page,
-            element: container.querySelector(`[data-pdf-page="${page.number}"]`)
-        }))
-        .filter(item => item.element)
-        .reduce((closest, item) => {
-            const top = item.element.offsetTop;
-            const bottom = top + item.element.offsetHeight;
-            const distance = anchor < top ? top - anchor : anchor > bottom ? anchor - bottom : 0;
-            return !closest || distance < closest.distance ? { ...item, distance } : closest;
-        }, null);
-
-    if (!visiblePage?.page.targets.length) return;
-    const nearestTarget = visiblePage.page.targets.reduce((closest, target) => {
-        const distance = Math.abs(visiblePage.element.offsetTop + target.y - anchor);
-        return !closest || distance < closest.distance ? { target, distance } : closest;
-    }, null)?.target;
-
-    if (!nearestTarget) return;
-    activePdfPage.value = nearestTarget.pageNumber;
-    if (syncEnabled.value) activeQuestionIndex.value = nearestTarget.questionIndex;
+    if (!container) return;
+    if (navigationTop !== null && Math.abs(container.scrollTop - navigationTop) < 1) return;
+    navigationTop = null;
+    const line = container.scrollTop + Math.min(100, container.clientHeight * .23);
+    for (const page of pdfPages.value) {
+        const el = container.querySelector(`[data-pdf-page="${page.number}"]`);
+        if (!el || line > el.offsetTop + el.offsetHeight) continue;
+        activePdfPage.value = page.number;
+        if (!syncEnabled.value) break;
+        const anchor = page.positions.filter(p => !p.indexOnly && p.y <= line - el.offsetTop).at(-1);
+        if (anchor) activeQuestionIndex.value = anchor.questionIndex;
+        break;
+    }
 };
-
 
 const selectPdfOption = (target) => {
     activeQuestionIndex.value = target.questionIndex;
@@ -1496,6 +1444,7 @@ const submitExam =
 
         try {
 
+            await saves.flush();
             await api.post(
                 `/student-answers/${attemptId}/submit`
             );
@@ -1639,6 +1588,8 @@ onBeforeUnmount(() => {
     pdfResizeObserver?.disconnect();
     clearTimeout(pdfResizeTimer);
     pdfLoadingTask?.destroy();
+    clearTimeout(errorTimer);
+    if (pdfFallbackUrl.value) URL.revokeObjectURL(pdfFallbackUrl.value);
 });
 
 </script>
@@ -2090,10 +2041,33 @@ onBeforeUnmount(() => {
     font-size: .85rem;
 }
 
+.document-responses {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 5px;
+    background: white;
+    padding: 6px;
+    border-top: 1px solid #dbe5eb;
+    color: #173653;
+    font-size: .84rem;
+    white-space: nowrap;
+}
+.document-responses > button {
+    background: #eef5f7;
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    width: 32px;
+    height: 44px;
+    font-size: 1.4rem;
+}
+.document-responses > button:disabled { opacity: .4; }
 .answer-letter-row {
     display: flex;
-    gap: 8px;
-    padding: 0 14px 12px;
+    flex: 1;
+    gap: 4px;
+    padding: 0;
 }
 
 .answer-letter-button {
