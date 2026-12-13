@@ -75,7 +75,7 @@ class ExamService {
 
     async findAll() {
 
-        return await Exam.findAll({
+        const exams = await Exam.findAll({
 
             include: [
 
@@ -111,6 +111,28 @@ class ExamService {
             ]
 
         });
+
+        // Antes da recuperação, o total só era preenchido na publicação.
+        // Consulte as questões extraídas em lote sem alterar a prova ou o total oficial.
+        const reviews = exams.filter(exam =>
+            exam.status === "review" && !Number(exam.total_questions)
+        );
+        if (reviews.length) {
+            const counts = await ExtractedQuestion.count({
+                where: {
+                    exam_id: reviews.map(exam => exam.id),
+                    status: ["pending", "approved"]
+                },
+                group: ["exam_id"],
+                distinct: true,
+                col: "question_number"
+            });
+            const byId = new Map(counts.map(row => [Number(row.exam_id), Number(row.count)]));
+            for (const exam of reviews) {
+                exam.setDataValue("review_question_count", byId.get(Number(exam.id)) || 0);
+            }
+        }
+        return exams;
     }
 
 

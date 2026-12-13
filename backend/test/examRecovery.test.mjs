@@ -116,3 +116,33 @@ test("não devolve escolhas inválidas, duplicados ou o gabarito ao aluno", asyn
     assert.equal(answers.length, 19);
     assert.ok(answers.every(a => !a.selectedOption && !a.examQuestion && a.exam_question_id !== 5));
 });
+
+test("o painel conta em lote os números válidos das revisões sem total", async t => {
+    const { default: service } = await import("../src/services/examService.js");
+    const make = (id, status, total_questions) => Exam.build(
+        { id, status, total_questions }, { isNewRecord: false }
+    );
+    const exams = [
+        make(1, "review", 0), make(2, "published", 0),
+        make(3, "review", 40), make(4, "review", 0)
+    ];
+    t.mock.method(Exam, "findAll", async () => exams);
+    const query = t.mock.method(ExtractedQuestion, "count", async options => {
+        assert.deepEqual(options.where.exam_id, [1, 4]);
+        assert.deepEqual(options.where.status, ["pending", "approved"]);
+        assert.deepEqual(options.group, ["exam_id"]);
+        assert.equal(options.col, "question_number");
+        assert.equal(options.distinct, true);
+        return [{ exam_id: "1", count: "39" }];
+    });
+    const list = JSON.parse(JSON.stringify(await service.findAll()));
+    assert.equal(list[0].review_question_count, 39);
+    assert.equal(list[0].total_questions, 0);
+    assert.equal(list[1].review_question_count, undefined);
+    assert.equal(list[2].review_question_count, undefined);
+    assert.equal(list[3].review_question_count, 0);
+    exams.splice(3, 1);
+    exams.shift();
+    await service.findAll();
+    assert.equal(query.mock.callCount(), 1);
+});
