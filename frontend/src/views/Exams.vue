@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
 import api from "../services/api.js";
+import { examListCount } from "../utils/examListCount.js";
 
 // =====================================================
 // ESTADO
@@ -74,7 +75,7 @@ const filterStats = computed(() => {
         exams: list.length,
         questions: list.reduce(
             (total, exam) =>
-                total + (Number(exam.total_questions) || 0),
+                total + examListCount(exam),
             0
         )
     };
@@ -790,11 +791,11 @@ onMounted(() => {
                         <div>
                             <span>
                                 <i class="bi bi-question-circle"></i>
-                                Questões
+                                {{ exam.status === "review" ? "Questões em revisão" : "Questões" }}
                             </span>
 
                             <strong>
-                                {{ exam.total_questions || 0 }}
+                                {{ examListCount(exam) }}
                             </strong>
                         </div>
 

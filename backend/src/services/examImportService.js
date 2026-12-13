@@ -23,10 +23,11 @@ import {
     ExtractedQuestionOption
 } from "../models/index.js";
 
+import { numberGaps } from "./examRecovery.js";
 import ExamDocumentService from "./examDocumentService.js";
 import ExamExtractionService from "./examExtractionService.js";
 
-const WAIT_TIMEOUT_MS = 180000;
+const WAIT_TIMEOUT_MS = 360000;
 const WAIT_INTERVAL_MS = 1200;
 
 
@@ -105,6 +106,7 @@ class ExamImportService {
         // respostas guardadas e marca-as de imediato.
         // ==============================================
 
+        let pairedAnswers = null;
         if (answerFile) {
 
             const document = await ExamDocumentService.upload(
@@ -114,6 +116,13 @@ class ExamImportService {
             );
 
             report.gabarito = document.original_name;
+            if (exam.status !== "published" && document.parsed_answers) {
+                try {
+                    pairedAnswers = JSON.parse(document.parsed_answers);
+                } catch {
+                    // Um gabarito ilegível não dispensa a verificação por OCR.
+                }
+            }
 
             if (!document.parsed_answers) {
                 report.avisos.push(
@@ -140,7 +149,8 @@ class ExamImportService {
 
             const job = await ExamExtractionService.start(
                 examId,
-                document.id
+                document.id,
+                pairedAnswers
             );
 
             const finished = await waitForJob(job.id);
@@ -177,6 +187,11 @@ class ExamImportService {
         });
 
         report.total_questoes = questions.length;
+        const gaps = numberGaps(questions);
+        if (gaps.length) {
+            report.avisos.push("Confirme no enunciado os números sem pergunta antes de publicar: " +
+                gaps.join(", ") + ". Não dê cotação às instruções para avançar.");
+        }
 
         report.aprovadas = questions.filter(
             (question) => question.status === "approved"
